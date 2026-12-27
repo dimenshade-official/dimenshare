@@ -1,3 +1,5 @@
+<img src="docs/logo.svg" width="96" alt="">
+
 # Dimenshare
 
 Shows the screen of an iPad or iPhone on a Windows PC. An open-source AirPlay screen

@@ -1,12 +1,16 @@
 //! Shapes, text and icons, drawn with Direct2D.
 
-use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D1_COLOR_F, D2D1_GRADIENT_STOP};
+use windows::Win32::Graphics::Direct2D::Common::{
+    D2D_RECT_F, D2D_SIZE_F, D2D1_COLOR_F, D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_END_CLOSED,
+    D2D1_GRADIENT_STOP,
+};
 use windows::Win32::Graphics::Direct2D::{
-    D2D1_BUFFER_PRECISION_8BPC_UNORM, D2D1_COLOR_INTERPOLATION_MODE_PREMULTIPLIED,
-    D2D1_COLOR_SPACE_SRGB, D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_EXTEND_MODE_CLAMP,
-    D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES, D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES,
-    D2D1_ROUNDED_RECT, ID2D1Brush, ID2D1DeviceContext, ID2D1GradientStopCollection1,
-    ID2D1LinearGradientBrush, ID2D1RadialGradientBrush, ID2D1SolidColorBrush,
+    D2D1_ARC_SEGMENT, D2D1_ARC_SIZE_SMALL, D2D1_BUFFER_PRECISION_8BPC_UNORM,
+    D2D1_COLOR_INTERPOLATION_MODE_PREMULTIPLIED, D2D1_COLOR_SPACE_SRGB, D2D1_COMBINE_MODE_EXCLUDE,
+    D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_EXTEND_MODE_CLAMP, D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES,
+    D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES, D2D1_ROUNDED_RECT, D2D1_SWEEP_DIRECTION_CLOCKWISE,
+    ID2D1Brush, ID2D1DeviceContext, ID2D1Factory, ID2D1GradientStopCollection1,
+    ID2D1LinearGradientBrush, ID2D1PathGeometry, ID2D1RadialGradientBrush, ID2D1SolidColorBrush,
 };
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT,
@@ -16,22 +20,27 @@ use windows::Win32::Graphics::DirectWrite::{
     DWRITE_WORD_WRAPPING_NO_WRAP, IDWriteFactory, IDWriteTextFormat,
 };
 use windows::core::{HSTRING, PCWSTR, Result, w};
+use windows_numerics::Vector2;
 
 use crate::home::Language;
 
 pub(crate) const BLACK: u32 = 0x000000;
-/// Black with some red in it, where the light falls.
-pub(crate) const EMBER: u32 = 0x1F0508;
-pub(crate) const CARD: u32 = 0x151012;
-pub(crate) const RAISED: u32 = 0x211A1C;
-pub(crate) const LIFTED: u32 = 0x352A2D;
+/// Black with some violet in it, where the light falls.
+pub(crate) const DUSK: u32 = 0x170A33;
+pub(crate) const CARD: u32 = 0x131018;
+pub(crate) const RAISED: u32 = 0x1E1927;
+pub(crate) const LIFTED: u32 = 0x322A42;
 /// Outlines of cards and buttons.
-pub(crate) const EDGE: u32 = 0x3A2F32;
+pub(crate) const EDGE: u32 = 0x382F48;
 pub(crate) const WHITE: u32 = 0xFFFFFF;
 pub(crate) const TEXT: u32 = 0xFAFAFA;
-pub(crate) const QUIET: u32 = 0xA9A3A5;
+pub(crate) const QUIET: u32 = 0xA8A2B5;
+pub(crate) const VIOLET: u32 = 0x8B5CF6;
+/// Behind white text, which is easier to read on it than on [`VIOLET`].
+pub(crate) const DEEP_VIOLET: u32 = 0x7C3AED;
+/// Only for what stops the picture or keeps it from coming.
 pub(crate) const RED: u32 = 0xEF233C;
-/// Behind white text, which is easier to read on it than on [`RED`].
+/// Behind white text, like [`DEEP_VIOLET`].
 pub(crate) const DEEP_RED: u32 = 0xD91E36;
 pub(crate) const GREEN: u32 = 0x34D399;
 pub(crate) const AMBER: u32 = 0xFBBF24;
@@ -193,6 +202,38 @@ impl Pen<'_> {
         Ok(())
     }
 
+    /// The logo without its tile: a D, and the same D larger behind it. The numbers are
+    /// those of `docs/logo.svg`, where the two are 46 high.
+    pub fn logo(&self, (left, top): (f32, f32), height: f32) -> Result<()> {
+        let unit = height / 46.0;
+        let part = |x: f32, y: f32, size: f32, corner: f32| {
+            let (x, y) = (left + (x - 9.0) * unit, top + (y - 9.0) * unit);
+            (Rect(x, y, x + size * unit, y + size * unit), corner * unit)
+        };
+        let (behind, front) = (part(19.0, 9.0, 37.0, 6.0), part(9.0, 23.0, 32.0, 5.5));
+        let gap = 3.5 * unit;
+        // SAFETY: plain method calls with valid arguments. The sink gets closed.
+        unsafe {
+            let factory = self.canvas.GetFactory()?;
+            let cut = letter(&factory, front.0.grown(gap), front.1 + gap)?;
+            let visible = factory.CreatePathGeometry()?;
+            let sink = visible.Open()?;
+            letter(&factory, behind.0, behind.1)?.CombineWithGeometry(
+                &cut,
+                D2D1_COMBINE_MODE_EXCLUDE,
+                None,
+                0.02,
+                &sink,
+            )?;
+            sink.Close()?;
+            let violet = self.downwards(behind.0, 0xB1_93FF, 0x6D_28D9)?;
+            self.canvas.FillGeometry(&visible, &violet, None);
+            let front = letter(&factory, front.0, front.1)?;
+            self.canvas.FillGeometry(&front, &self.brush(WHITE)?, None);
+        }
+        Ok(())
+    }
+
     pub fn icon(&self, area: Rect, icon: Icon, size: f32, rgb: u32) -> Result<()> {
         let format = self.format_with(w!("Segoe MDL2 Assets"), size, 400)?;
         self.write(
@@ -209,7 +250,7 @@ impl Pen<'_> {
         const SIZE: f32 = 32.0;
         let middle = area.middle().1;
         let line = Rect(area.0, middle - SIZE / 2.0, area.2, middle + SIZE / 2.0);
-        let brush = self.downwards(line, WHITE, 0x97_8F92)?;
+        let brush = self.downwards(line, WHITE, 0x97_8EA8)?;
         self.write(
             area,
             text,
@@ -367,6 +408,39 @@ impl Pen<'_> {
                 &locale,
             )
         }
+    }
+}
+
+/// The outline of a D: a half circle at the right, and small corners at the left.
+fn letter(factory: &ID2D1Factory, area: Rect, corner: f32) -> Result<ID2D1PathGeometry> {
+    let Rect(left, top, right, bottom) = area;
+    let half = (bottom - top) / 2.0;
+    let point = |x, y| Vector2 { x, y };
+    let arc = |x, y, radius| D2D1_ARC_SEGMENT {
+        point: point(x, y),
+        size: D2D_SIZE_F {
+            width: radius,
+            height: radius,
+        },
+        rotationAngle: 0.0,
+        sweepDirection: D2D1_SWEEP_DIRECTION_CLOCKWISE,
+        arcSize: D2D1_ARC_SIZE_SMALL,
+    };
+    // SAFETY: plain method calls with valid arguments. The figure ends and the sink gets closed.
+    unsafe {
+        let geometry = factory.CreatePathGeometry()?;
+        let sink = geometry.Open()?;
+        sink.BeginFigure(point(left + corner, top), D2D1_FIGURE_BEGIN_FILLED);
+        sink.AddLine(point(right - half, top));
+        sink.AddArc(&arc(right, top + half, half));
+        sink.AddArc(&arc(right - half, bottom, half));
+        sink.AddLine(point(left + corner, bottom));
+        sink.AddArc(&arc(left, bottom - corner, corner));
+        sink.AddLine(point(left, top + corner));
+        sink.AddArc(&arc(left + corner, top, corner));
+        sink.EndFigure(D2D1_FIGURE_END_CLOSED);
+        sink.Close()?;
+        Ok(geometry)
     }
 }
 

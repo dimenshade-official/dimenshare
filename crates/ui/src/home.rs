@@ -8,8 +8,8 @@ use std::net::Ipv4Addr;
 use windows::core::Result;
 
 use crate::pen::{
-    AMBER, Align, BLACK, CARD, DEEP_RED, EDGE, EMBER, GREEN, Icon, LIFTED, Pen, QUIET, RAISED, RED,
-    Rect, Style, TEXT, WHITE,
+    AMBER, Align, BLACK, CARD, DEEP_VIOLET, DUSK, EDGE, GREEN, Icon, LIFTED, Pen, QUIET, RAISED,
+    RED, Rect, Style, TEXT, VIOLET, WHITE,
 };
 
 /// Size of the window's content, before scaling for the monitor.
@@ -190,9 +190,10 @@ impl Frame {
 
     pub(crate) fn draw(&self, pen: Pen) -> Result<()> {
         pen.clear(BLACK);
-        pen.shade(ALL, EMBER, BLACK)?;
+        pen.shade(ALL, DUSK, BLACK)?;
         pen.grid(IPAD.middle(), 380.0)?;
-        pen.glow(IPAD.middle(), 340.0, RED, 0.3)?;
+        pen.glow(IPAD.middle(), 340.0, VIOLET, 0.3)?;
+        pen.logo((IPAD.0, LANGUAGE.1), LANGUAGE.3 - LANGUAGE.1)?;
         match self.view() {
             View::Help => self.draw_wifi_settings(pen)?,
             _ => self.draw_control_center(pen)?,
@@ -269,7 +270,7 @@ impl Frame {
                 .pick("ไม่เห็นชื่อนี้บน iPad?", "Name not on the iPad?");
             self.draw_button(pen, Button::Help, FOOT, "", false)?;
             let sign = Rect(FOOT.0 + 14.0, FOOT.1, FOOT.0 + 42.0, FOOT.3);
-            pen.icon(sign, Icon::Help, 16.0, RED)?;
+            pen.icon(sign, Icon::Help, 16.0, VIOLET)?;
             let label = Rect(sign.2 + 4.0, FOOT.1, FOOT.2 - 8.0, FOOT.3);
             pen.text(label, text, Style(15.0, 400, TEXT), Align::Left)?;
         }
@@ -320,7 +321,7 @@ impl Frame {
         }
 
         pen.fill(ADDRESS, 14.0, CARD)?;
-        pen.outline(ADDRESS, 14.0, RED, 1.5)?;
+        pen.outline(ADDRESS, 14.0, VIOLET, 1.5)?;
         let inside = Rect(ADDRESS.0 + 20.0, ADDRESS.1, ADDRESS.2 - 20.0, ADDRESS.3);
         if let Some(network) = self.network {
             let beginning = network.beginning();
@@ -335,7 +336,7 @@ impl Frame {
 
         self.draw_button(pen, Button::Back, BACK, "", false)?;
         let sign = Rect(BACK.0 + 14.0, BACK.1, BACK.0 + 42.0, BACK.3);
-        pen.icon(sign, Icon::Back, 14.0, RED)?;
+        pen.icon(sign, Icon::Back, 14.0, VIOLET)?;
         let label = Rect(sign.2 + 4.0, BACK.1, BACK.2 - 8.0, BACK.3);
         let text = language.pick("กลับ", "Back");
         pen.text(label, text, Style(15.0, 400, TEXT), Align::Left)
@@ -352,8 +353,8 @@ impl Frame {
         let hover = self.hover == Some(button);
         let round = (area.3 - area.1) / 2.0;
         let (back, edge) = match (main, hover) {
-            (true, false) => (DEEP_RED, DEEP_RED),
-            (true, true) => (RED, RED),
+            (true, false) => (DEEP_VIOLET, DEEP_VIOLET),
+            (true, true) => (VIOLET, VIOLET),
             (false, false) => (CARD, EDGE),
             (false, true) => (LIFTED, QUIET),
         };
@@ -363,11 +364,11 @@ impl Frame {
         pen.text(area, text, Style(15.0, weight, TEXT), Align::Centre)
     }
 
-    /// The name in a red frame, like its entry in the drawing. Click it to rename.
+    /// The name in a violet frame, like its entry in the drawing. Click it to rename.
     fn draw_name(&self, pen: Pen) -> Result<()> {
         let hover = self.hover == Some(Button::Rename);
         pen.fill(NAME, 14.0, if hover { RAISED } else { CARD })?;
-        pen.outline(NAME, 14.0, RED, 1.5)?;
+        pen.outline(NAME, 14.0, VIOLET, 1.5)?;
         draw_monitor(pen, (NAME.0 + 20.0, NAME.1 + 14.0), 1.0)?;
 
         let style = Style(20.0, 600, TEXT);
@@ -389,8 +390,8 @@ impl Frame {
         pen.text(area, typed, style, align)?;
         let caret = area.0 + width.min(room) + 1.0;
         let caret = Rect(caret, area.1 + 16.0, caret + 2.0, area.3 - 16.0);
-        pen.fill(caret, 0.0, RED)?;
-        pen.outline(NAME, 14.0, RED, 3.0)
+        pen.fill(caret, 0.0, VIOLET)?;
+        pen.outline(NAME, 14.0, VIOLET, 3.0)
     }
 
     /// An iPad with Control Center and the list of receivers open.
@@ -415,7 +416,7 @@ impl Frame {
         pen.fill(mirroring, 13.0, WHITE)?;
         draw_mirroring_sign(pen, mirroring.middle())?;
         // Swipe down from the corner.
-        pen.icon(Rect(296.0, 112.0, 336.0, 172.0), Icon::Down, 26.0, RED)?;
+        pen.icon(Rect(296.0, 112.0, 336.0, 172.0), Icon::Down, 26.0, VIOLET)?;
 
         let list = Rect(74.0, 252.0, 326.0, 420.0);
         pen.fill(list, 20.0, RAISED)?;
@@ -426,7 +427,7 @@ impl Frame {
         pen.fill(row, 13.0, CARD)?;
         let listed = matches!(self.status, Status::Ready | Status::Connecting(_));
         if listed {
-            pen.outline(row, 13.0, RED, 1.5)?;
+            pen.outline(row, 13.0, VIOLET, 1.5)?;
             draw_monitor(pen, (row.0 + 14.0, row.1 + 14.0), 0.85)?;
             let name = Rect(row.0 + 52.0, row.1, row.2 - 12.0, row.3);
             pen.text(name, &self.name, Style(15.0, 600, TEXT), Align::Left)?;
@@ -470,13 +471,13 @@ impl Frame {
             LIFTED,
         )?;
         pen.icon(sign(network.2 - 70.0), Icon::Wifi, 16.0, TEXT)?;
-        pen.icon(sign(network.2 - 38.0), Icon::Info, 18.0, RED)?;
+        pen.icon(sign(network.2 - 38.0), Icon::Info, 18.0, VIOLET)?;
 
         let details = Rect(74.0, 232.0, 326.0, 420.0);
         pen.fill(details, 14.0, RAISED)?;
         let row = Rect(details.0 + 8.0, 282.0, details.2 - 8.0, 330.0);
         pen.fill(row, 11.0, CARD)?;
-        pen.outline(row, 11.0, RED, 1.5)?;
+        pen.outline(row, 11.0, VIOLET, 1.5)?;
         let inside = Rect(row.0 + 14.0, row.1, row.2 - 12.0, row.3);
         let label = pen.language.pick("ที่อยู่ IP", "IP Address");
         pen.text(inside, label, Style(13.0, 400, TEXT), Align::Left)?;
@@ -504,7 +505,7 @@ fn draw_number(pen: Pen, middle: (f32, f32), index: usize) -> Result<()> {
     let circle = Rect::around(middle, 26.0);
     // The dark rim sets it off from what is behind.
     pen.fill(circle.grown(2.5), 15.5, BLACK)?;
-    pen.fill(circle, 13.0, DEEP_RED)?;
+    pen.fill(circle, 13.0, DEEP_VIOLET)?;
     let digit = (index + 1).to_string();
     pen.text(circle, &digit, Style(14.0, 700, WHITE), Align::Centre)
 }
@@ -519,7 +520,7 @@ fn draw_step(pen: Pen, index: usize, top: f32, (title, detail): (&str, &str)) ->
 
 fn draw_ipad(pen: Pen) -> Result<()> {
     pen.fill(IPAD, 30.0, BLACK)?;
-    pen.outline(IPAD, 30.0, 0x6B_5F62, 2.0)?;
+    pen.outline(IPAD, 30.0, 0x69_5F7A, 2.0)?;
     pen.fill(IPAD.grown(-9.0), 21.0, CARD)?;
     pen.fill(Rect(160.0, 486.0, 240.0, 490.0), 2.0, QUIET)
 }

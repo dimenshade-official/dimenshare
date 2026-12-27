@@ -4,7 +4,9 @@
 use windows::core::Result;
 
 use crate::home::Language;
-use crate::pen::{Align, BLACK, DEEP_RED, Icon, LIFTED, Pen, RED, Rect, Style, TEXT, WHITE};
+use crate::pen::{
+    Align, BLACK, DEEP_RED, DEEP_VIOLET, Icon, LIFTED, Pen, RED, Rect, Style, TEXT, WHITE,
+};
 
 /// Something to click.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -116,7 +118,7 @@ impl Controls {
             };
             let active = control == Control::Pin && self.pinned;
             if active || hover {
-                let back = if active { DEEP_RED } else { LIFTED };
+                let back = if active { DEEP_VIOLET } else { LIFTED };
                 pen.fill(area.grown(-4.0), ROUND - 4.0, back)?;
             }
             pen.icon(area, icon, 16.0, TEXT)?;

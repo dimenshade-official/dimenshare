@@ -1009,7 +1009,7 @@ pub fn system_language() -> Language {
 
 /// The colour at the top of the home screen, so that the title bar continues it.
 fn title_bar() -> Color {
-    let [_, red, green, blue] = crate::pen::EMBER.to_be_bytes();
+    let [_, red, green, blue] = crate::pen::DUSK.to_be_bytes();
     Color::from_rgb(red, green, blue)
 }
 

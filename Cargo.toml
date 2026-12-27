@@ -12,7 +12,7 @@ members = [
 default-members = ["crates/app"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.89" # highest MSRV among the dependencies below (uuid)
 license = "GPL-3.0-only" # because of crates/crypto/vendor/playfair
@@ -78,6 +78,7 @@ windows = { version = "0.101", features = [
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
+windows-numerics = "0.101" # points in Direct2D shapes, already part of windows
 winit = "0.30" # the window
 winresource = "0.1" # icon and version details of the program
 
