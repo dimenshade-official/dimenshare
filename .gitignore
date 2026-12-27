@@ -1,0 +1,7 @@
+/target/
+
+# Machine-specific build settings (see "Building inside OneDrive" in README.md).
+/.cargo/config.toml
+
+# The receiver's private key, if someone points --data-dir at the repository.
+identity.toml

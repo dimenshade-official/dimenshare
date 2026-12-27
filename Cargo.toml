@@ -1,0 +1,78 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/app",
+    "crates/crypto",
+    "crates/decoder",
+    "crates/mdns",
+    "crates/rtsp_server",
+    "crates/ui",
+]
+# `cargo run` from the workspace root starts the receiver.
+default-members = ["crates/app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89" # highest MSRV among the dependencies below (uuid)
+publish = false
+
+[workspace.dependencies]
+# --- Internal crates ---------------------------------------------------------
+dimenshare-crypto = { path = "crates/crypto" }
+dimenshare-mdns = { path = "crates/mdns" }
+dimenshare-rtsp-server = { path = "crates/rtsp_server" }
+
+# --- Phase 1: discovery ------------------------------------------------------
+# Pure-Rust mDNS responder. Does not need Apple's Bonjour service, and shares
+# UDP 5353 with Windows' own mDNS client.
+mdns-sd = "0.23.1"
+tokio = { version = "1.55", features = ["macros", "net", "rt-multi-thread", "signal", "io-util", "sync", "time"] }
+bitflags = "2.13"
+# The receiver's long-term key. Published as `pk` now, used for pairing in Phase 2.
+ed25519-dalek = "3.0"
+getrandom = "0.4"
+uuid = { version = "1.30", features = ["serde", "v4"] }
+hex = "0.4"
+serde = { version = "1.0", features = ["derive"] }
+toml = "1.2"
+directories = "6.0"
+clap = { version = "4.6", features = ["derive"] }
+thiserror = "2.0"
+anyhow = "1.0"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tempfile = "3.27"
+
+# --- Phase 2: pairing and session --------------------------------------------
+x25519-dalek = "3.0" # pair-verify key agreement
+aes = "0.9" # with ctr: pair-verify and the mirroring stream
+ctr = "0.10"
+sha2 = "0.11" # key derivation
+plist = "1.11" # binary property lists in /info and SETUP
+
+# --- Later phases ------------------------------------------------------------
+# Recommended, but commented out until code uses them, so that builds
+# stay quick. Versions were current on crates.io on 2026-12-28.
+#
+# Phase 3, decoding:
+#   cbc = "0.2"            # RAOP audio packets
+#   ffmpeg-next = "9.1"    # H.264 (with D3D11VA) and AAC-ELD in one library.
+#                          # Needs FFmpeg *shared/dev* files plus LLVM to build.
+#   openh264 = "0.9"       # software H.264 fallback with no external install
+#
+# Phase 4, window and sound:
+#   winit = "0.30"         # native Win32 window
+#   wgpu = "31.0"          # D3D12 rendering, YUV to RGB in a shader
+#   cpal = "0.18"          # WASAPI output
+#   rtrb = "0.4"           # lock-free ring buffer feeding the audio callback
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+lto = "thin"
