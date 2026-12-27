@@ -5,6 +5,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use anyhow::Context;
+use dimenshare_audio::PictureClock;
 use dimenshare_decoder::{Decoder, Picture, annexb, create_device};
 use dimenshare_rtsp_server::mirror::VideoEvent;
 use dimenshare_ui::{Controls, Frame, Problem, Remote, Renderer, Status, Target};
@@ -27,12 +28,13 @@ pub enum Input {
     Resized((u32, u32)),
 }
 
-/// Draws until the sender of `window` is dropped. Fails if the graphics card cannot be
-/// used at all.
+/// Draws until the sender of `window` is dropped, and tells `clock` about every picture.
+/// Fails if the graphics card cannot be used at all.
 pub async fn run(
     mut window: mpsc::UnboundedReceiver<Input>,
     mut events: mpsc::Receiver<VideoEvent>,
     remote: Remote,
+    clock: PictureClock,
 ) -> anyhow::Result<()> {
     let target = loop {
         match window.recv().await {
@@ -45,6 +47,7 @@ pub async fn run(
         target,
         renderer: Some(open(target)?),
         remote,
+        clock,
         home: None,
         controls: None,
         stopped: false,
@@ -88,6 +91,8 @@ struct Screen {
     /// Only missing while it is replaced.
     renderer: Option<Renderer>,
     remote: Remote,
+    /// Lets the sound match the picture.
+    clock: PictureClock,
     /// The home screen as it should look now.
     home: Option<Frame>,
     /// The buttons over the picture, while they are visible.
@@ -138,6 +143,7 @@ impl Screen {
         match event {
             VideoEvent::Connected { device } => {
                 self.stopped = false;
+                self.clock.reset();
                 tracing::info!(?device, "a device wants to mirror");
                 self.remote.set_status(Status::Connecting(device));
             }
@@ -217,6 +223,7 @@ impl Screen {
             return Ok(());
         }
         self.draw()?;
+        self.clock.shown(time);
         self.stats.shown(start.elapsed());
         Ok(())
     }

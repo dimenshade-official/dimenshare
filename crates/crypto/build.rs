@@ -12,5 +12,7 @@ fn main() {
     cc::Build::new()
         .files(files.map(|file| format!("vendor/playfair/{file}")))
         .warnings(false) // Not our code, and kept unmodified.
+        // It counts on integers that wrap around. MSVC does that, others need to be told.
+        .flag_if_supported("-fwrapv")
         .compile("playfair");
 }

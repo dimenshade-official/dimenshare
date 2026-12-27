@@ -1,6 +1,7 @@
-//! Keys of the media streams, and decryption of the video.
+//! Keys of the media streams, and decryption of video and sound.
 
-use aes::Aes128;
+use aes::{Aes128, Block};
+use cbc::cipher::BlockModeDecrypt;
 use ctr::cipher::{KeyIvInit, StreamCipher};
 use sha2::{Digest, Sha512};
 
@@ -39,6 +40,11 @@ impl SessionKey {
             &derive("AirPlayStreamIV"),
         ))
     }
+
+    /// The cipher of the sound. `iv` comes from the iPad, as `eiv`.
+    pub fn sound_cipher(&self, iv: [u8; 16]) -> SoundCipher {
+        SoundCipher { key: self.0, iv }
+    }
 }
 
 /// Decrypts the video stream (AES-128 in counter mode).
@@ -51,6 +57,23 @@ impl VideoCipher {
     /// Decrypts one packet's payload in place.
     pub fn decrypt(&mut self, payload: &mut [u8]) {
         self.0.apply_keystream(payload);
+    }
+}
+
+/// Decrypts sound (AES-128 in CBC mode).
+///
+/// Every packet starts afresh, so it does not matter if some are lost.
+pub struct SoundCipher {
+    key: [u8; 16],
+    iv: [u8; 16],
+}
+
+impl SoundCipher {
+    /// Decrypts one packet's payload in place. What does not fill a 16-byte block at the
+    /// end is not encrypted.
+    pub fn decrypt(&self, payload: &mut [u8]) {
+        let (blocks, _plain) = Block::slice_as_chunks_mut(payload);
+        cbc::Decryptor::<Aes128>::new(&self.key.into(), &self.iv.into()).decrypt_blocks(blocks);
     }
 }
 
@@ -79,6 +102,25 @@ mod tests {
             hex::encode(zeros),
             "b8e32dc288d646474f622e3918c3a1f3f6ebe0bb74c75ab693f2cc4e6ca9ae4c"
         );
+    }
+
+    /// The expected values come from Python's hashlib and .NET's AES.
+    #[test]
+    fn sound_is_decrypted_except_for_the_last_partial_block() {
+        let cipher = session().sound_cipher(std::array::from_fn(|i| 0xA0 + i as u8));
+        let plain: Vec<u8> = (0..37).collect();
+        let encrypted =
+            "44732309a3799c43cfade3a9fed3675f74ae154ce1388039a43aced9965cbcf42021222324";
+        // Twice, because no packet may depend on the one before.
+        for _ in 0..2 {
+            let mut payload = hex::decode(encrypted).unwrap();
+            cipher.decrypt(&mut payload);
+            assert_eq!(payload, plain);
+        }
+
+        let mut short = *b"no block";
+        cipher.decrypt(&mut short);
+        assert_eq!(&short, b"no block");
     }
 
     #[test]

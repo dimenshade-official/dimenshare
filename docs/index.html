@@ -2,203 +2,23 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src https://fonts.gstatic.com; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dimenshare: หน้าจอ iPad ขึ้นบนคอม</title>
-<meta name="description" content="โปรแกรมฟรีสำหรับ Windows รับภาพจาก iPad และ iPhone ผ่าน Wi-Fi ไม่ต้องลงแอปบน iPad">
+<meta name="description" content="โปรแกรมฟรีสำหรับ Windows รับภาพและเสียงจาก iPad และ iPhone ผ่าน Wi-Fi ไม่ต้องลงแอปบน iPad">
 <meta name="theme-color" content="#130829">
 <meta name="color-scheme" content="dark">
 <link rel="canonical" href="https://dimenshare.dimenshade.com/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://dimenshare.dimenshade.com/">
 <meta property="og:title" content="Dimenshare: หน้าจอ iPad ขึ้นบนคอม">
-<meta property="og:description" content="โปรแกรมฟรีสำหรับ Windows รับภาพจาก iPad และ iPhone ผ่าน Wi-Fi ไม่ต้องลงแอปบน iPad">
+<meta property="og:description" content="โปรแกรมฟรีสำหรับ Windows รับภาพและเสียงจาก iPad และ iPhone ผ่าน Wi-Fi ไม่ต้องลงแอปบน iPad">
 <meta property="og:image" content="https://dimenshare.dimenshade.com/app-th.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="alternate icon" href="icon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;600;700&family=Inter:wght@400;600&family=Manrope:wght@600;700&display=swap">
-<style>
-  :root {
-    --accent: #8B5CF6;
-    --deep: #7C3AED; /* behind small white text, which is easier to read on it */
-    --dusk: #130829;
-    --card: #0B090E;
-    --edge: rgb(255 255 255 / 0.1);
-    --glass: rgb(255 255 255 / 0.05);
-    --text: #FAFAFA;
-    --quiet: #A8A2B5;
-    --display: "Manrope", "Anuphan", "Leelawadee UI", "Noto Sans Thai", sans-serif;
-    --body: "Inter", "Anuphan", "Leelawadee UI", "Noto Sans Thai", sans-serif;
-  }
-  * { box-sizing: border-box; margin: 0; }
-  html { -webkit-text-size-adjust: 100%; background: #000; scroll-behavior: smooth; scroll-padding-top: 6rem; }
-  body { color: var(--text); font: 400 1.0625rem/1.7 var(--body); overflow-x: hidden; }
-  ::selection { background: var(--accent); color: #fff; }
-  /* Both languages are in the page, and only one is shown. */
-  html[lang="th"] [lang="en"], html[lang="en"] [lang="th"] { display: none; }
-  h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.02em; text-wrap: balance; }
-  html[lang="th"] :is(h1, h2, h3) { letter-spacing: 0; }
-  a { color: inherit; text-underline-offset: 0.2em; }
-  svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-  :focus-visible { outline: 2px solid #fff; outline-offset: 4px; border-radius: 6px; }
-  .wrap { width: min(100% - 2.5rem, 72rem); margin-inline: auto; }
-
-  /* Behind everything: violet light from above, stars and a grid that fades out. */
-  .sky { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: linear-gradient(var(--dusk), #000); }
-  .sky::before { content: ""; position: absolute; left: 50%; top: 45%; width: 56rem; height: 56rem; translate: -50% -50%; background: radial-gradient(closest-side, rgb(139 92 246 / 0.16), transparent); }
-  .sky::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(255 255 255 / 0.035) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / 0.035) 1px, transparent 1px); background-size: 40px 40px; mask-image: radial-gradient(circle at center, #000 35%, transparent 80%); }
-  .stars { position: absolute; top: 0; left: 0; width: 1px; height: 1px; opacity: 0.7; animation: drift 90s linear infinite; box-shadow: 234px 124px #fff, 654px 345px #fff, 876px 12px #fff, 1200px 800px #fff, 400px 1500px #fff, 1800px 200px #fff, 100px 1000px #fff, 900px 1900px #fff, 500px 600px #fff, 1400px 100px #fff, 300px 400px #fff, 1600px 1200px #fff, 123px 1256px #fff, 789px 1734px #fff, 1100px 1300px #fff, 1500px 1500px #fff, 1700px 700px #fff, 250px 1800px #fff; }
-  .stars::after { content: ""; position: absolute; top: 2000px; left: 0; width: 1px; height: 1px; box-shadow: inherit; }
-  @keyframes drift { to { transform: translateY(-2000px); } }
-
-  .top { position: fixed; z-index: 10; inset: 0 0 auto; padding: 1.25rem 1rem 2.5rem; background: linear-gradient(rgb(0 0 0 / 0.75), transparent); pointer-events: none; }
-  .top nav { pointer-events: auto; max-width: 64rem; margin-inline: auto; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.5rem 0.5rem 0.5rem 1.25rem; border: 1px solid var(--edge); border-radius: 99px; background: rgb(0 0 0 / 0.6); backdrop-filter: blur(20px); }
-  .brand { display: flex; align-items: center; gap: 0.6rem; font: 700 1.125rem/1 var(--display); letter-spacing: -0.02em; text-decoration: none; }
-  .brand img { width: 1.75rem; height: 1.75rem; display: block; }
-  .links { display: flex; gap: 2rem; font-size: 0.9375rem; }
-  .links a { color: var(--quiet); text-decoration: none; transition: color 0.2s; }
-  .links a:hover { color: #fff; }
-  .tools { display: flex; align-items: center; gap: 0.5rem; }
-  .language { font: inherit; font-size: 0.9375rem; color: var(--quiet); background: none; border: 0; padding: 0.4rem 0.75rem; cursor: pointer; }
-  .language:hover { color: #fff; }
-  .get { padding: 0.45rem 1.1rem; border-radius: 99px; background: var(--deep); color: #fff; font-size: 0.9375rem; font-weight: 600; text-decoration: none; transition: background 0.2s; }
-  .get:hover { background: var(--accent); }
-
-  .hero { padding-block: 10rem 5rem; text-align: center; }
-  .badge { display: inline-flex; align-items: center; gap: 0.6rem; padding: 0.35rem 1.1rem; border: 1px solid var(--edge); border-radius: 99px; background: var(--glass); font-size: 0.875rem; color: #E4DAFF; }
-  .badge i { position: relative; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--accent); }
-  .badge i::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--accent); animation: ping 1.6s ease-out infinite; }
-  @keyframes ping { to { transform: scale(2.6); opacity: 0; } }
-  h1 { margin-top: 1.5rem; padding-top: 0.1em; font-size: clamp(2.75rem, 8.2vw, 6rem); line-height: 1.25; color: transparent; background: linear-gradient(#fff 35%, rgb(255 255 255 / 0.5)); background-clip: text; -webkit-background-clip: text; }
-  h1 em { position: relative; display: inline-block; font-style: normal; color: var(--accent); }
-  h1 em svg { position: absolute; left: 0; bottom: -0.02em; width: 100%; height: 0.14em; opacity: 0.6; }
-  .lead { margin: 1.25rem auto 0; max-width: 40rem; font-size: clamp(1.125rem, 2vw, 1.375rem); color: var(--quiet); text-wrap: balance; }
-  .actions { margin-top: 2.5rem; display: flex; flex-wrap: wrap; justify-content: center; gap: 1rem; }
-  .actions a, .last a { display: inline-flex; align-items: center; gap: 0.6rem; font-weight: 600; text-decoration: none; }
-  .actions svg, .last svg { width: 1.25rem; height: 1.25rem; }
-
-  /* A light runs around the edge of the button. */
-  @property --turn { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
-  @keyframes turn { to { --turn: 360deg; } }
-  .download { padding: 1rem 2.25rem; border: 2px solid transparent; border-radius: 99px; font-size: 1.125rem; color: #fff; background: radial-gradient(circle at 50% 120%, rgb(139 92 246 / 0.55), transparent 70%) padding-box, linear-gradient(#08050F, #08050F) padding-box, conic-gradient(from var(--turn), rgb(139 92 246 / 0.35), var(--accent) 12%, #C9B5FF 22%, var(--accent) 32%, rgb(139 92 246 / 0.35) 45%) border-box; box-shadow: 0 0 3rem rgb(139 92 246 / 0.25); animation: turn 3s linear infinite; transition: box-shadow 0.25s; }
-  .download:hover { box-shadow: 0 0 4rem rgb(139 92 246 / 0.55); }
-  .source { padding: 1rem 2rem; border: 1px solid #35303F; border-radius: 99px; background: #151219; color: #D6D2DE; transition: background 0.2s, color 0.2s; }
-  .source:hover { background: #231E2D; color: #fff; }
-  .needs { margin-top: 1.25rem; font-size: 0.9375rem; color: var(--quiet); }
-  .elsewhere { display: none; margin: 1rem auto 0; width: fit-content; padding: 0.6rem 1.1rem; border: 1px solid var(--accent); border-radius: 0.75rem; font-size: 0.9375rem; }
-  .not-windows .elsewhere { display: block; }
-  .rise { animation: rise 0.8s ease-out both; animation-delay: calc(var(--n) * 0.1s); }
-  @keyframes rise { from { opacity: 0; transform: translateY(20px); } }
-
-  /* The two screens. Drawing on the tablet appears on the PC. */
-  .screens { position: relative; max-width: 50rem; margin: 5rem auto 0; padding-bottom: 7%; }
-  .screens::before { content: ""; position: absolute; inset: -15% -10%; background: radial-gradient(closest-side, rgb(139 92 246 / 0.28), transparent); }
-  .pc { position: relative; width: 86%; margin-left: auto; }
-  .pc-screen { aspect-ratio: 16 / 9.6; border: 1px solid #544C63; border-radius: 1.4rem; background: #000; box-shadow: inset 0 0 0 0.7rem #000; position: relative; padding: 0.8rem; }
-  .pc-screen canvas { height: 100%; aspect-ratio: 3 / 4; margin-inline: auto; border-radius: 0.35rem; }
-  .pc-stand { width: 24%; height: 0.6rem; margin: 0.9rem auto 0; border-radius: 0.4rem; background: #352F42; }
-  .tablet { position: absolute; left: 0; bottom: 0; width: 32%; padding: 0.55rem; border-radius: 1.3rem; background: #000; border: 1px solid #6F6583; box-shadow: 0 1rem 4rem #000; }
-  .tablet canvas { width: 100%; aspect-ratio: 3 / 4; border-radius: 0.8rem; cursor: crosshair; touch-action: none; }
-  canvas { display: block; background: #131018; }
-  .hint { position: absolute; inset: auto 0 1.2rem; font-size: 0.9375rem; font-weight: 600; pointer-events: none; transition: opacity 0.2s; }
-  .drawn .hint { opacity: 0; }
-
-  main { overflow-x: clip; }
-  section { padding-block: 6rem; }
-  h2 { font-size: clamp(2rem, 4.4vw, 3.25rem); line-height: 1.35; text-align: center; }
-  h2 b { font-weight: inherit; color: var(--accent); }
-
-  .grid { margin-top: 3.5rem; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
-  .card { position: relative; overflow: hidden; display: flex; flex-direction: column; padding: 2rem; border: 1px solid var(--edge); border-radius: 0.9rem; background: rgb(0 0 0 / 0.55); transition: border-color 0.25s; }
-  .card::before { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at top right, rgb(139 92 246 / 0.22), transparent 65%); opacity: 0; transition: opacity 0.25s; pointer-events: none; }
-  .card:hover { border-color: rgb(255 255 255 / 0.22); }
-  .card:hover::before { opacity: 1; }
-  .wide { grid-column: span 2; }
-  .tall { grid-row: span 2; background: linear-gradient(rgb(33 27 46 / 0.6), #000); }
-  .sign { width: 3rem; height: 3rem; padding: 0.75rem; margin-bottom: 1.25rem; border: 1px solid var(--edge); border-radius: 0.6rem; background: var(--glass); color: var(--accent); }
-  h3 { font-size: 1.375rem; line-height: 1.5; }
-  .tall h3 { font-size: clamp(1.5rem, 2.6vw, 2rem); line-height: 1.4; }
-  .card p, .steps p { margin-top: 0.5rem; color: var(--quiet); }
-  .tall > p { font-size: 1.125rem; }
-
-  .list { width: min(100%, 24rem); margin: auto auto 0; border-radius: 1.5rem; padding: 1.1rem; background: #1E1927; }
-  .tall .list { translate: 0 1rem; }
-  .card .list p, .list p { margin: 0 0 0.75rem; text-align: center; font-weight: 600; color: var(--text); }
-  .list div { display: flex; align-items: center; gap: 0.9rem; padding: 0.8rem 1rem; border: 1.5px solid var(--accent); border-radius: 0.9rem; background: #131018; font-weight: 600; }
-  .list svg { width: 1.7rem; stroke-width: 3; }
-  .bar { display: flex; gap: 0.5rem; margin-top: 1.5rem; }
-  .bar > span { display: flex; align-items: center; gap: 1.4rem; height: 2.75rem; padding-inline: 1.1rem; border: 1px solid rgb(255 255 255 / 0.2); border-radius: 99px; background: #000; font-size: 0.9375rem; font-weight: 600; }
-  .bar svg { width: 1.1rem; height: 1.1rem; }
-  .bar i { width: 0.75rem; height: 0.75rem; border-radius: 0.2rem; background: #EF233C; }
-  .bar > span:last-child { gap: 0.6rem; }
-
-  .banner { background: var(--accent); color: #000; text-align: center; }
-  .banner h2 { font-size: clamp(2rem, 5vw, 3.75rem); }
-  .banner p { margin: 1rem auto 0; max-width: 40rem; font-size: 1.125rem; font-weight: 600; text-wrap: balance; }
-
-  .steps ol { list-style: none; padding: 0; margin-top: 3.5rem; display: grid; gap: 1rem; }
-  .steps li { display: grid; grid-template-columns: 4rem minmax(0, 1fr) minmax(0, 1.2fr); gap: 1.25rem 2rem; align-items: center; padding: 2.5rem; border: 1px solid var(--edge); border-radius: 0.9rem; background: rgb(0 0 0 / 0.55); }
-  .number { align-self: start; font: 700 4rem/1 var(--display); color: var(--accent); }
-  .steps li > div:nth-child(2) { align-self: start; }
-  .steps strong { color: var(--text); font-weight: 600; }
-  .steps img { display: block; width: 100%; height: auto; border: 1px solid var(--edge); border-radius: 0.75rem; }
-  .warning { background: #0A5AA8; color: #fff; padding: 1.4rem 1.5rem; font: 400 0.9375rem/1.6 "Segoe UI", var(--body); border-radius: 0.25rem; }
-  .warning b { display: block; font-size: 1.25rem; font-weight: 400; margin-bottom: 0.5rem; }
-  .warning u { text-underline-offset: 0.2em; }
-  .press { display: inline-block; margin-top: 0.9rem; padding: 0.25rem 1.1rem; border: 2px solid #fff; }
-
-  .help { max-width: 52rem; }
-  .help-items { margin-top: 2.5rem; display: grid; gap: 0.75rem; }
-  details { border: 1px solid var(--edge); border-radius: 0.9rem; background: rgb(0 0 0 / 0.55); }
-  details[open] { border-color: rgb(139 92 246 / 0.6); }
-  summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.1rem 1.5rem; cursor: pointer; font-weight: 600; list-style: none; }
-  summary::-webkit-details-marker { display: none; }
-  summary svg { width: 1.1rem; height: 1.1rem; color: var(--accent); transition: rotate 0.2s; }
-  details[open] summary svg { rotate: 45deg; }
-  details p { padding: 0 1.5rem 1.3rem; color: var(--quiet); }
-
-  .last { text-align: center; padding-top: 3rem; }
-  .last h2 { font-size: clamp(2.5rem, 7vw, 4.5rem); }
-  .last a { margin-top: 2rem; }
-
-  footer { overflow: hidden; border-top: 1px solid #1E1927; background: #000; padding-top: 3rem; font-size: 0.9375rem; color: var(--quiet); }
-  .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem 3rem; }
-  .foot p { max-width: 40rem; }
-  .foot div { display: flex; gap: 1.5rem; }
-  .foot a:hover { color: #fff; }
-  .giant { margin-top: 2rem; text-align: center; font: 700 15.5vw/0.95 var(--display); letter-spacing: -0.05em; color: transparent; -webkit-text-stroke: 1px rgb(255 255 255 / 0.16); user-select: none; white-space: nowrap; translate: 0 12%; }
-
-  @media (max-width: 60rem) {
-    .links { display: none; }
-    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .steps li { grid-template-columns: 3rem minmax(0, 1fr); padding: 1.5rem; }
-    .number { font-size: 3rem; }
-    .show { grid-column: 1 / -1; }
-  }
-  @media (max-width: 40rem) {
-    section { padding-block: 4rem; }
-    .hero { padding-block: 8rem 3rem; }
-    .get { display: none; }
-    .top nav { padding-right: 0.75rem; }
-    .actions { flex-direction: column; align-items: center; }
-    .screens { margin-top: 3.5rem; }
-    .pc-screen { box-shadow: inset 0 0 0 0.4rem #000; padding: 0.5rem; border-radius: 0.9rem; }
-    .tablet { width: 38%; padding: 0.35rem; border-radius: 1rem; }
-    .hint { bottom: 0.7rem; font-size: 0.8125rem; }
-    .grid { grid-template-columns: minmax(0, 1fr); }
-    .wide { grid-column: auto; }
-    .card { padding: 1.5rem; }
-    .steps li { grid-template-columns: 1.75rem minmax(0, 1fr); gap: 1.25rem 0.75rem; }
-    .number { font-size: 2.25rem; }
-    .tall .list { margin-top: 2rem; }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    html { scroll-behavior: auto; }
-    *, ::before, ::after { animation: none !important; transition: none !important; }
-  }
-</style>
+<link rel="stylesheet" href="site.css">
 </head>
 <body>
 
@@ -221,13 +41,13 @@
 
 <main id="top">
   <header class="hero wrap">
-    <p class="badge rise" style="--n: 1"><i></i><span lang="th">ฟรี โอเพนซอร์ส ไม่มีโฆษณา</span><span lang="en">Free, open source, no ads</span></p>
-    <h1 class="rise" style="--n: 2"><span lang="th">หน้าจอ iPad ขึ้นบน<em>คอม<svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4q49 6 98 0"/></svg></em></span><span lang="en">Your iPad's screen, on your <em>PC<svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4q49 6 98 0"/></svg></em></span></h1>
-    <p class="lead rise" style="--n: 3">
-      <span lang="th">โปรแกรมสำหรับ Windows รับภาพจาก iPad และ iPhone ผ่าน Wi-Fi ไม่ต้องลงแอปบน iPad</span>
-      <span lang="en">A Windows program that receives the picture from an iPad or iPhone over Wi-Fi. Nothing to install on the iPad.</span>
+    <p class="badge rise"><i></i><span lang="th">ฟรี โอเพนซอร์ส ไม่มีโฆษณา</span><span lang="en">Free, open source, no ads</span></p>
+    <h1 class="rise"><span lang="th">หน้าจอ iPad ขึ้นบน<em>คอม<svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4q49 6 98 0"/></svg></em></span><span lang="en">Your iPad's screen, on your <em>PC<svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4q49 6 98 0"/></svg></em></span></h1>
+    <p class="lead rise">
+      <span lang="th">โปรแกรมสำหรับ Windows รับภาพและเสียงจาก iPad และ iPhone ผ่าน Wi-Fi ไม่ต้องลงแอปบน iPad</span>
+      <span lang="en">A Windows program that receives the picture and sound from an iPad or iPhone over Wi-Fi. Nothing to install on the iPad.</span>
     </p>
-    <div class="actions rise" style="--n: 4">
+    <div class="actions rise">
       <a class="download" href="https://github.com/dimenshade-official/dimenshare/releases/latest/download/Dimenshare-Setup.exe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/></svg><span lang="th">ดาวน์โหลดสำหรับ Windows</span><span lang="en">Download for Windows</span></a>
       <a class="source" href="https://github.com/dimenshade-official/dimenshare"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5m8-10 5 5-5 5"/></svg><span lang="th">ดูซอร์สโค้ดบน GitHub</span><span lang="en">Source code on GitHub</span></a>
     </div>
@@ -236,11 +56,11 @@
 
     <div class="screens">
       <div class="pc">
-        <div class="pc-screen"><canvas id="pc" role="img" aria-label="PC"></canvas></div>
+        <div class="pc-screen"><canvas id="pc"><span lang="th">จอคอม แสดงสิ่งที่วาดบน iPad</span><span lang="en">The PC's screen, showing what is drawn on the iPad</span></canvas></div>
         <div class="pc-stand"></div>
       </div>
       <div class="tablet">
-        <canvas id="tablet" role="img" aria-label="iPad"></canvas>
+        <canvas id="tablet"><span lang="th">หน้าจอ iPad ใช้นิ้วหรือเมาส์วาดได้</span><span lang="en">The iPad's screen, to draw on with a finger or the mouse</span></canvas>
         <p class="hint"><span lang="th">ลองวาดตรงนี้</span><span lang="en">Draw here</span></p>
       </div>
     </div>
@@ -341,7 +161,7 @@
       </details>
       <details>
         <summary><span lang="th">มีภาพแต่ไม่มีเสียง</span><span lang="en">There is a picture but no sound</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></summary>
-        <p><span lang="th">รุ่นนี้รับเฉพาะภาพ ยังไม่รองรับเสียง</span><span lang="en">This version receives the picture only. Sound is not supported yet.</span></p>
+        <p><span lang="th">ดูว่าเสียงของ Windows ปิดอยู่หรือออกคนละลำโพงหรือไม่ แล้วเพิ่มเสียงบน iPad ถ้าเปิดเพลงโดยไม่ได้ฉายหน้าจอ โปรแกรมนี้ยังไม่รองรับ ต้องใช้การสะท้อนหน้าจอ</span><span lang="en">Check that Windows is not muted and plays through the right speakers, then turn up the volume on the iPad. Sending music without the screen does not work yet. Use Screen Mirroring.</span></p>
       </details>
       <details>
         <summary><span lang="th">เปิดหนังแล้วจอดำ</span><span lang="en">Films stay black</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></summary>
@@ -371,117 +191,6 @@
   <div class="giant" aria-hidden="true">DIMENSHARE</div>
 </footer>
 
-<script>
-  const page = document.documentElement;
-
-  // Thai unless the browser is set up without it, or the visitor chose otherwise.
-  const titles = { th: "Dimenshare: หน้าจอ iPad ขึ้นบนคอม", en: "Dimenshare: your iPad's screen on your PC" };
-  function setLanguage(language) {
-    page.lang = language;
-    document.title = titles[language];
-  }
-  let saved = null;
-  try { saved = localStorage.getItem("language"); } catch {}
-  setLanguage(saved in titles ? saved : navigator.languages.some((l) => l.startsWith("th")) ? "th" : "en");
-  document.querySelector(".language").addEventListener("click", () => {
-    setLanguage(page.lang === "th" ? "en" : "th");
-    try { localStorage.setItem("language", page.lang); } catch {}
-  });
-
-  if (!navigator.userAgent.includes("Windows")) page.classList.add("not-windows");
-
-  // Every stroke is kept in fractions of the screen and drawn on both canvases.
-  const tablet = document.getElementById("tablet");
-  const screens = [tablet, document.getElementById("pc")];
-  const colours = ["#FAFAFA", "#8B5CF6", "#FBBF24"];
-  const strokes = [];
-
-  function draw() {
-    for (const canvas of screens) {
-      const scale = canvas.clientWidth * devicePixelRatio;
-      const height = canvas.clientHeight * devicePixelRatio;
-      if (canvas.width !== Math.round(scale) || canvas.height !== Math.round(height)) {
-        canvas.width = Math.round(scale);
-        canvas.height = Math.round(height);
-      }
-      const pen = canvas.getContext("2d");
-      pen.clearRect(0, 0, canvas.width, canvas.height);
-      pen.lineCap = pen.lineJoin = "round";
-      pen.lineWidth = scale * 0.035;
-      for (const { colour, points } of strokes) {
-        pen.strokeStyle = colour;
-        pen.beginPath();
-        // The tiny step makes a single point visible as a dot.
-        pen.moveTo(points[0][0] * scale - 0.1, points[0][1] * scale);
-        for (const [x, y] of points) pen.lineTo(x * scale, y * scale);
-        pen.stroke();
-      }
-    }
-  }
-
-  function start(colour, point) {
-    strokes.push({ colour, points: [point] });
-    if (strokes.length > 60) strokes.shift();
-  }
-
-  // Once, on arrival: a small house draws itself, to show what the screens do.
-  const example = [
-    [colours[0], [[0.24, 0.55], [0.24, 0.87], [0.76, 0.87], [0.76, 0.55]]],
-    [colours[1], [[0.15, 0.61], [0.5, 0.31], [0.85, 0.61]]],
-    [colours[2], Array.from({ length: 25 }, (_, i) => [0.78 + 0.08 * Math.cos(i / 3.8), 0.19 + 0.08 * Math.sin(i / 3.8)])],
-  ];
-  const steps = example.flatMap(([colour, corners]) => {
-    const points = corners.slice(1).flatMap((to, i) => {
-      const from = corners[i];
-      const count = Math.max(1, Math.round(Math.hypot(to[0] - from[0], to[1] - from[1]) / 0.025));
-      return Array.from({ length: count }, (_, k) => from.map((v, axis) => v + ((to[axis] - v) * (k + 1)) / count));
-    });
-    return [() => start(colour, corners[0]), ...points.map((p) => () => strokes.at(-1).points.push(p))];
-  });
-  let showing = true;
-  const total = steps.length;
-  function show(now, began = now) {
-    if (!showing || !steps.length) return;
-    const due = Math.min(1, (now - began) / 1600) * total;
-    while (total - steps.length < due) steps.shift()();
-    draw();
-    requestAnimationFrame((later) => show(later, began));
-  }
-  draw();
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    for (const step of steps) step();
-    draw();
-  } else {
-    // The screens may be below what is visible at first, so wait until they are seen.
-    const seen = new IntersectionObserver((entries) => {
-      if (!entries.some((entry) => entry.isIntersecting)) return;
-      seen.disconnect();
-      setTimeout(() => requestAnimationFrame((now) => show(now)), 300);
-    }, { threshold: 0.6 });
-    seen.observe(tablet);
-  }
-
-  const place = (event) => {
-    const box = tablet.getBoundingClientRect();
-    return [(event.clientX - box.left) / box.width, (event.clientY - box.top) / box.width];
-  };
-  let next = 0;
-  tablet.addEventListener("pointerdown", (event) => {
-    if (showing) {
-      showing = false;
-      strokes.length = 0; // The visitor starts with an empty screen.
-      page.classList.add("drawn");
-    }
-    tablet.setPointerCapture(event.pointerId);
-    start(colours[next++ % colours.length], place(event));
-    draw();
-  });
-  tablet.addEventListener("pointermove", (event) => {
-    if (!tablet.hasPointerCapture(event.pointerId)) return;
-    for (const e of event.getCoalescedEvents?.() ?? [event]) strokes.at(-1).points.push(place(e));
-    draw();
-  });
-  addEventListener("resize", draw);
-</script>
+<script src="site.js"></script>
 </body>
 </html>

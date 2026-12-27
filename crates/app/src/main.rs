@@ -4,6 +4,7 @@
 //!
 //! - main thread: the window
 //! - `video`: decoding and drawing, on a thread of its own
+//! - `sound`: decoding and playing, on another
 //! - `receiver`: the network, on Tokio's threads
 
 // Without this, Windows would open a console next to the window. Development builds keep
@@ -12,6 +13,7 @@
 
 mod receiver;
 mod settings;
+mod sound;
 mod video;
 
 use std::fs::{self, File};
@@ -22,7 +24,9 @@ use std::time::Duration;
 
 use anyhow::Context;
 use clap::Parser;
+use dimenshare_audio::PictureClock;
 use dimenshare_mdns::{Interfaces, MAX_NAME_BYTES};
+use dimenshare_rtsp_server::Outputs;
 use dimenshare_ui::{Language, Options, Remote, Window, WindowEvent};
 use directories::ProjectDirs;
 use settings::Settings;
@@ -108,18 +112,25 @@ fn run(args: Args) -> anyhow::Result<()> {
     // A short queue: pictures waiting in it are pictures shown late.
     let (video, events) = mpsc::channel(4);
     let (input, inputs) = mpsc::unbounded_channel();
+    let clock = PictureClock::default();
     let screen = {
         let closer = CloseOnDrop(remote.clone());
-        let remote = remote.clone();
+        let (remote, clock) = (remote.clone(), clock.clone());
         std::thread::Builder::new()
             .name("video".into())
             .spawn(move || {
                 let _closer = closer;
                 tokio::runtime::Builder::new_current_thread()
                     .build()?
-                    .block_on(video::run(inputs, events, remote))
+                    .block_on(video::run(inputs, events, remote, clock))
             })?
     };
+    // Up to 1.4 s of sound, but it is taken out at once.
+    let (sound, sound_events) = mpsc::channel(128);
+    // Ends together with the network.
+    std::thread::Builder::new()
+        .name("sound".into())
+        .spawn(move || sound::run(sound_events, clock))?;
 
     let runtime = tokio::runtime::Runtime::new()?;
     runtime.spawn(close_on_shutdown(remote.clone()));
@@ -134,7 +145,8 @@ fn run(args: Args) -> anyhow::Result<()> {
             interfaces: args.interface.map_or(Interfaces::All, Interfaces::Only),
             hang_up: Arc::clone(&hang_up),
         };
-        runtime.spawn(receiver::run(config, new_names, video, remote))
+        let outputs = Outputs { video, sound };
+        runtime.spawn(receiver::run(config, new_names, outputs, remote))
     };
 
     let mut save = |change: &dyn Fn(&mut Settings)| {

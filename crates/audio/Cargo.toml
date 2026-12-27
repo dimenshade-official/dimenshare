@@ -1,0 +1,17 @@
+[package]
+name = "dimenshare-audio"
+description = "AAC-ELD decoding, sound output, and keeping it in step with the picture"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+cpal.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+windows.workspace = true
+
+[lints]
+workspace = true

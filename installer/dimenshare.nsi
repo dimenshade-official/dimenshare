@@ -1,6 +1,7 @@
 ; Installer for Dimenshare. Build it with build.ps1, which passes in:
 ;   VERSION   such as 0.1.0
 ;   PROGRAM   path of dimenshare.exe
+;   DECODER   path of dimenshare-aac.dll, which decodes sound
 ;   NOTICES   path of the licences of the libraries inside it
 ;   OUTPUT    path of the installer to write
 
@@ -128,6 +129,7 @@ Section
   !insertmacro CloseProgram
   SetOutPath "$INSTDIR"
   File "/oname=dimenshare.exe" "${PROGRAM}"
+  File "/oname=dimenshare-aac.dll" "${DECODER}"
   Delete "$INSTDIR\dimenshare-*.ico"
   File "/oname=${ICON}" "${MUI_ICON}"
   File "/oname=LICENSE.txt" "..\LICENSE"
@@ -165,6 +167,7 @@ Section Uninstall
   Delete "$DESKTOP\${NAME}.lnk"
   Delete "$SMPROGRAMS\${NAME}.lnk"
   Delete "$INSTDIR\dimenshare.exe"
+  Delete "$INSTDIR\dimenshare-aac.dll"
   Delete "$INSTDIR\dimenshare-*.ico"
   Delete "$INSTDIR\LICENSE.txt"
   Delete "$INSTDIR\THIRD-PARTY.txt"

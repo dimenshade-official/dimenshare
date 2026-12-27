@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/app",
+    "crates/audio",
     "crates/crypto",
     "crates/decoder",
     "crates/mdns",
@@ -12,7 +13,7 @@ members = [
 default-members = ["crates/app"]
 
 [workspace.package]
-version = "0.1.2"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.89" # highest MSRV among the dependencies below (uuid)
 license = "GPL-3.0-only" # because of crates/crypto/vendor/playfair
@@ -20,6 +21,7 @@ publish = false
 
 [workspace.dependencies]
 # --- Internal crates ---------------------------------------------------------
+dimenshare-audio = { path = "crates/audio" }
 dimenshare-crypto = { path = "crates/crypto" }
 dimenshare-decoder = { path = "crates/decoder" }
 dimenshare-mdns = { path = "crates/mdns" }
@@ -82,16 +84,10 @@ windows-numerics = "0.101" # points in Direct2D shapes, already part of windows
 winit = "0.30" # the window
 winresource = "0.1" # icon and version details of the program
 
-# --- Later phases ------------------------------------------------------------
-# Recommended, but commented out until code uses them, so that builds
-# stay quick. Versions were current on crates.io on 2026-12-28.
-#
-# Sound:
-#   cbc = "0.2"            # RAOP audio packets
-#   ffmpeg-next = "9.1"    # AAC-ELD, which Windows cannot decode.
-#                          # Needs FFmpeg *shared/dev* files plus LLVM to build.
-#   cpal = "0.18"          # WASAPI output
-#   rtrb = "0.4"           # lock-free ring buffer feeding the audio callback
+# --- Phase 4: sound ----------------------------------------------------------
+# FFmpeg decodes, as a library of its own; see crates/audio/aac.
+cbc = "0.2" # sound packets, with aes
+cpal = "0.18" # plays through WASAPI
 
 [workspace.lints.rust]
 unsafe_code = "deny"
@@ -99,6 +95,7 @@ missing_docs = "warn"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
+undocumented_unsafe_blocks = "warn"
 
 [profile.release]
 lto = "thin"

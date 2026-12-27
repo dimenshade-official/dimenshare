@@ -185,14 +185,14 @@ mod tests {
         }
     }
 
-    /// RFC 8032, section 7.1, test 1.
+    /// RFC 8032, section 7.1, test 1. The key is printed there, so it is no secret.
     #[test]
     fn public_key_matches_the_ed25519_test_vector() {
         let identity = Identity::parse(
             r#"
             device_id = "02005e0abcff"
             pairing_id = "2e388006-13ba-4041-9a67-25dd4a43d536"
-            secret_key = "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60"
+            secret_key = "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60" # gitleaks:allow
             "#,
         )
         .unwrap();

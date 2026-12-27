@@ -8,12 +8,12 @@
 //! ```
 //!
 //! `/fp-setup` happens in `Paired`, before `SETUP`. In `Ready`, further `SETUP`
-//! requests add the video and audio streams, and `RECORD` starts them. A request
+//! requests add the streams of pictures and sound, and `RECORD` starts them. A request
 //! that does not fit the state gets `455 Method Not Valid in This State`.
 
 use std::io::Cursor;
 use std::net::{Ipv4Addr, SocketAddr};
-use std::sync::Arc;
+use std::sync::{Arc, MutexGuard, PoisonError};
 
 use dimenshare_crypto::{FairPlay, FairPlayError, PairVerify, SessionKey};
 use plist::{Dictionary, Value};
@@ -23,17 +23,21 @@ use tokio::task::JoinSet;
 
 use crate::message::{Protocol, Request, Response};
 use crate::mirror::{self, Demuxer, VideoEvent};
+use crate::sound::{self, SoundEvent};
 use crate::{Context, info, timing};
 
 const BINARY_PLIST: &str = "application/x-apple-binary-plist";
 const BYTES: &str = "application/octet-stream";
 
-/// `type` of the audio stream in `SETUP`.
-const AUDIO: u64 = 96;
+/// `type` of the sound stream in `SETUP`.
+const SOUND: u64 = 96;
+/// `ct` of a sound stream that is compressed as AAC-ELD. Mirroring uses nothing else.
+const AAC_ELD: u64 = 8;
 /// `type` of the mirroring stream in `SETUP`.
 const MIRRORING: u64 = 110;
 
-/// How long the iPad should assume sound takes, in samples at 44.1 kHz: 0.25 s.
+/// How long the iPad should assume sound takes, in samples at 44.1 kHz: 0.25 s. It sends
+/// sound that much ahead.
 const AUDIO_LATENCY: &str = "11025";
 
 /// Why a request was refused. Becomes the response's status code.
@@ -81,8 +85,10 @@ enum State {
 struct Streams {
     shared_secret: [u8; 32],
     key: SessionKey,
+    /// Where decrypting a packet of sound starts.
+    sound_iv: [u8; 16],
     video: JoinSet<()>,
-    audio: JoinSet<()>,
+    sound: JoinSet<()>,
     _timing: JoinSet<()>,
     /// Keeps a second iPad from mirroring at the same time.
     _turn: OwnedSemaphorePermit,
@@ -134,17 +140,20 @@ impl Session {
             ("SETUP", _) => self.setup(request).await,
             ("RECORD", _) => self.record(),
             ("TEARDOWN", _) => self.teardown(request).await,
-            ("GET_PARAMETER", _) => Ok(get_parameter(request)),
+            ("GET_PARAMETER", _) => Ok(self.get_parameter(request)),
             ("OPTIONS", _) => Ok(Response::new(200).header(
                 "Public",
                 "SETUP, RECORD, FLUSH, TEARDOWN, OPTIONS, GET_PARAMETER, SET_PARAMETER",
             )),
-            // Volume, track titles and artwork; "discard buffered sound"; the
-            // once-per-second sign of life; and the kind of sound. All of them
-            // concern audio, which is not played yet, but iOS wants a yes.
-            ("SET_PARAMETER" | "FLUSH", _) | ("POST", "/feedback" | "/audioMode") => {
+            ("SET_PARAMETER", _) => Ok(self.set_parameter(request).await),
+            // "Discard the sound that has not been played yet."
+            ("FLUSH", _) => {
+                self.report_sound(SoundEvent::Flush).await;
                 Ok(Response::new(200))
             }
+            // The once-per-second sign of life, and the kind of sound. Neither changes
+            // anything here, but iOS wants a yes.
+            ("POST", "/feedback" | "/audioMode") => Ok(Response::new(200)),
             _ => Err(Refusal::Unknown),
         }
     }
@@ -250,6 +259,11 @@ impl Session {
             .and_then(number)
             .and_then(|port| u16::try_from(port).ok())
             .ok_or(Refusal::Malformed("timingPort is missing"))?;
+        let sound_iv = body
+            .get("eiv")
+            .and_then(Value::as_data)
+            .and_then(|iv| iv.try_into().ok())
+            .ok_or(Refusal::Malformed("eiv must have 16 bytes"))?;
         let turn = Arc::clone(&self.context.turn)
             .try_acquire_owned()
             .map_err(|_| Refusal::Busy)?;
@@ -270,8 +284,9 @@ impl Session {
         self.state = State::Ready(Streams {
             shared_secret,
             key,
+            sound_iv,
             video: JoinSet::new(),
-            audio: JoinSet::new(),
+            sound: JoinSet::new(),
             _timing: timing,
             _turn: turn,
         });
@@ -297,25 +312,43 @@ impl Session {
                     listener,
                     self.client.ip(),
                     Demuxer::new(streams.key.video_cipher(id)),
-                    self.context.video.clone(),
+                    self.context.outputs.video.clone(),
                 ));
                 Ok(dictionary([
                     ("type", MIRRORING.into()),
                     ("dataPort", port.into()),
                 ]))
             }
-            Some(AUDIO) => {
-                // Accepted because iOS expects it, and thrown away until Phase 3.
-                let data = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).await?;
-                let control = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).await?;
+            Some(SOUND) => {
+                let kind = stream.get("ct").and_then(number);
+                if kind.is_some_and(|kind| kind != AAC_ELD) {
+                    tracing::warn!(
+                        ?kind,
+                        "the device sends a kind of sound that cannot be played"
+                    );
+                    return Err(Refusal::Malformed("the sound has to be AAC-ELD"));
+                }
+                let client_port = stream
+                    .get("controlPort")
+                    .and_then(number)
+                    .and_then(|port| u16::try_from(port).ok())
+                    .ok_or(Refusal::Malformed("controlPort is missing"))?;
+                let ports = sound::Ports {
+                    data: UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).await?,
+                    control: UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).await?,
+                    client: SocketAddr::new(self.client.ip(), client_port),
+                };
                 let answer = dictionary([
-                    ("type", AUDIO.into()),
-                    ("dataPort", data.local_addr()?.port().into()),
-                    ("controlPort", control.local_addr()?.port().into()),
+                    ("type", SOUND.into()),
+                    ("dataPort", ports.data.local_addr()?.port().into()),
+                    ("controlPort", ports.control.local_addr()?.port().into()),
                 ]);
-                streams.audio = JoinSet::new();
-                streams.audio.spawn(discard(data));
-                streams.audio.spawn(discard(control));
+                streams.sound = JoinSet::new(); // Stops a previous stream.
+                streams.sound.spawn(sound::receive(
+                    ports,
+                    streams.key.sound_cipher(streams.sound_iv),
+                    self.context.outputs.sound.clone(),
+                ));
                 Ok(answer)
             }
             _ => Err(Refusal::Malformed("unknown stream type")),
@@ -347,9 +380,12 @@ impl Session {
                 match kind.and_then(number) {
                     Some(MIRRORING) => {
                         streams.video = JoinSet::new();
-                        let _ = self.context.video.send(VideoEvent::Ended).await;
+                        let _ = self.context.outputs.video.send(VideoEvent::Ended).await;
                     }
-                    Some(AUDIO) => streams.audio = JoinSet::new(),
+                    Some(SOUND) => {
+                        streams.sound = JoinSet::new();
+                        let _ = self.context.outputs.sound.send(SoundEvent::Ended).await;
+                    }
                     _ => {}
                 }
             }
@@ -357,14 +393,45 @@ impl Session {
             let shared_secret = streams.shared_secret;
             self.state = State::Paired { shared_secret };
             self.report(VideoEvent::Ended).await;
+            self.report_sound(SoundEvent::Ended).await;
             tracing::info!(client = %self.client, "session ended");
         }
         Ok(Response::new(200))
     }
 
+    /// Volume, track titles, artwork and progress. Only the volume matters here.
+    async fn set_parameter(&self, request: &Request) -> Response {
+        if let Some(decibels) = sound::parse_volume(&request.body) {
+            *self.volume() = decibels;
+            let gain = sound::gain(decibels);
+            self.report_sound(SoundEvent::Volume { gain }).await;
+        }
+        Response::new(200)
+    }
+
+    fn get_parameter(&self, request: &Request) -> Response {
+        if request.body.starts_with(b"volume") {
+            let answer = format!("volume: {:.6}\r\n", *self.volume());
+            Response::with_body("text/parameters", answer.into_bytes())
+        } else {
+            Response::new(200)
+        }
+    }
+
+    fn volume(&self) -> MutexGuard<'_, f32> {
+        // A plain number is valid even if a thread crashed while it held the lock.
+        let volume = self.context.volume.lock();
+        volume.unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// Tells whoever shows the pictures. It does not matter if nobody listens.
     async fn report(&self, event: VideoEvent) {
-        let _ = self.context.video.send(event).await;
+        let _ = self.context.outputs.video.send(event).await;
+    }
+
+    /// Tells whoever plays the sound.
+    async fn report_sound(&self, event: SoundEvent) {
+        let _ = self.context.outputs.sound.send(event).await;
     }
 }
 
@@ -372,29 +439,12 @@ impl Session {
 impl Drop for Session {
     fn drop(&mut self) {
         if matches!(self.state, State::Ready(_)) {
-            let events = self.context.video.clone();
-            tokio::spawn(async move { events.send(VideoEvent::Ended).await });
+            let outputs = self.context.outputs.clone();
+            tokio::spawn(async move {
+                let _ = outputs.video.send(VideoEvent::Ended).await;
+                let _ = outputs.sound.send(SoundEvent::Ended).await;
+            });
         }
-    }
-}
-
-async fn discard(socket: UdpSocket) {
-    let mut buffer = [0; 2048];
-    loop {
-        // Errors are harmless here. On Windows, a packet larger than the buffer
-        // is one.
-        if socket.recv_from(&mut buffer).await.is_err() {
-            tokio::task::yield_now().await;
-        }
-    }
-}
-
-fn get_parameter(request: &Request) -> Response {
-    // Volume in decibels: 0 is full, -144 is mute.
-    if request.body.starts_with(b"volume") {
-        Response::with_body("text/parameters", b"volume: 0.000000\r\n".to_vec())
-    } else {
-        Response::new(200)
     }
 }
 

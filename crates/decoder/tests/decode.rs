@@ -20,6 +20,8 @@ const COLOURS: &[u8] = include_bytes!("fixtures/colours.h264");
 
 /// Copies the visible part to main memory: all brightness, then all colour.
 fn read_back(device: &ID3D11Device, picture: &Picture) -> Vec<u8> {
+    // SAFETY: the copy has the layout that Windows reports for the picture, and is only read
+    // while it is mapped, within its rows.
     unsafe {
         let mut layout = D3D11_TEXTURE2D_DESC::default();
         picture.texture.GetDesc(&mut layout);

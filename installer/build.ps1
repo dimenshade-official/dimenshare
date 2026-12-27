@@ -1,6 +1,6 @@
 # Builds dist\Dimenshare-Setup.exe.
 #
-# Needs Rust and NSIS 3 (winget install NSIS.NSIS).
+# Needs Rust, NSIS 3 (winget install NSIS.NSIS), and Docker for the part that decodes sound.
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
@@ -30,6 +30,10 @@ try {
     & $cargo build --release --locked --package dimenshare --target $target --target-dir $build
     if ($LASTEXITCODE) { throw 'the build failed' }
 
+    # Decodes sound. Docker does this quickly if nothing has changed.
+    & "$root\crates\audio\aac\build.ps1" | Out-Null
+    $decoder = Join-Path $dist 'dimenshare-aac.dll'
+
     # The licences of all libraries in the program require passing them on with it.
     $registry = Get-ChildItem "$cargoHome\registry\src" -Directory
     $crates = & $cargo tree --package dimenshare --edges normal --prefix none --target $target --format '{p}|{l}' |
@@ -49,10 +53,16 @@ try {
         }
     }
     $playfair = [IO.File]::ReadAllText("$root\crates\crypto\vendor\playfair\LICENSE.md").Trim()
+    $ffmpeg = [IO.File]::ReadAllText("$dist\ffmpeg-license.txt").Trim()
+    $ffmpegVersion = [regex]::Match([IO.File]::ReadAllText("$root\crates\audio\aac\Dockerfile"), 'ARG FFMPEG=(\S+)').Groups[1].Value
     $notices = @("Dimenshare contains the following software.", '') +
         'playfair (GPL-3.0)' +
+        "FFmpeg $ffmpegVersion (LGPL-2.1-or-later), in dimenshare-aac.dll" +
         ($crates | ForEach-Object { "$($_.Name) $($_.Version) ($($_.Licence))" }) +
-        '' + ('=' * 80) + 'playfair' + ('=' * 80) + '' + $playfair + ''
+        '' + ('=' * 80) + 'playfair' + ('=' * 80) + '' + $playfair + '' +
+        ('=' * 80) + "FFmpeg $ffmpegVersion" + ('=' * 80) + '' +
+        "Source code: https://ffmpeg.org/releases/ffmpeg-$ffmpegVersion.tar.xz" +
+        'How it was built: crates/audio/aac in the source code of Dimenshare' + '' + $ffmpeg + ''
     foreach ($entry in $texts.GetEnumerator()) {
         $notices += ('=' * 80), ($entry.Value -join ', '), ('=' * 80), '', $entry.Key, ''
     }
@@ -64,7 +74,7 @@ try {
     if ($bytes.Contains("\Users\$env:USERNAME")) { throw 'the program contains paths of this PC' }
     $version = (Get-Item $program).VersionInfo.FileVersion
     $output = Join-Path $dist 'Dimenshare-Setup.exe'
-    & $makensis /V2 /WX /INPUTCHARSET UTF8 "/DVERSION=$version" "/DPROGRAM=$program" "/DNOTICES=$noticesFile" "/DOUTPUT=$output" "$PSScriptRoot\dimenshare.nsi"
+    & $makensis /V2 /WX /INPUTCHARSET UTF8 "/DVERSION=$version" "/DPROGRAM=$program" "/DDECODER=$decoder" "/DNOTICES=$noticesFile" "/DOUTPUT=$output" "$PSScriptRoot\dimenshare.nsi"
     if ($LASTEXITCODE) { throw 'makensis failed' }
 
     $size = [math]::Round((Get-Item $output).Length / 1MB, 1)

@@ -436,6 +436,7 @@ mod tests {
 
     impl HiddenWindow {
         fn renderer(size: (u32, u32)) -> (Self, Renderer) {
+            // SAFETY: a plain window of a class that always exists.
             let window = unsafe {
                 CreateWindowExW(
                     WINDOW_EX_STYLE(0),
@@ -464,6 +465,7 @@ mod tests {
 
     impl Drop for HiddenWindow {
         fn drop(&mut self) {
+            // SAFETY: created by the same thread, and not used afterwards.
             unsafe {
                 let _ = DestroyWindow(self.0);
             }
@@ -472,6 +474,8 @@ mod tests {
 
     /// The pixels about to be shown, row by row, as red, green, blue.
     fn capture(renderer: &Renderer) -> Vec<[u8; 3]> {
+        // SAFETY: the copy has the layout that Windows reports for the buffer, and is only
+        // read while it is mapped, within its rows.
         unsafe {
             let buffer: ID3D11Texture2D = renderer.swap_chain.GetBuffer(0).unwrap();
             let mut layout = D3D11_TEXTURE2D_DESC::default();
@@ -644,12 +648,14 @@ mod tests {
         let clip = std::fs::read(std::env::var_os("DIMENSHARE_CLIP").unwrap()).unwrap();
         let (_window, mut renderer) = HiddenWindow::renderer((1920, 1080));
         let mut decoder = Decoder::new(renderer.device()).unwrap();
+        // SAFETY: only asks the device for an object that it always has.
         let context = unsafe { renderer.device.GetImmediateContext() }.unwrap();
         let layout = D3D11_QUERY_DESC {
             Query: D3D11_QUERY_EVENT,
             MiscFlags: 0,
         };
         let mut done = None;
+        // SAFETY: both references are valid during the call.
         unsafe { renderer.device.CreateQuery(&layout, Some(&mut done)) }.unwrap();
         let done = done.unwrap();
 
@@ -660,6 +666,7 @@ mod tests {
             let start = std::time::Instant::now();
             let picture = decoder.decode(data, Duration::ZERO).unwrap().pop().unwrap();
             renderer.draw_picture(&picture).unwrap();
+            // SAFETY: this kind of query answers with a BOOL, which has four bytes.
             unsafe {
                 context.End(&done);
                 let mut finished = windows::core::BOOL(0);

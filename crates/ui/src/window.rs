@@ -1074,6 +1074,7 @@ mod tests {
             right: 400,
             bottom: 50,
         };
+        // SAFETY: as when Windows sends it, the message points to a rectangle that outlives it.
         let mut resize = |window| unsafe {
             let (edge, area) = (
                 WPARAM(WMSZ_RIGHT as usize),
@@ -1081,6 +1082,7 @@ mod tests {
             );
             SendMessageW(window, WM_SIZING, Some(edge), Some(area));
         };
+        // SAFETY: a plain window, used and destroyed by this thread.
         unsafe {
             let window = CreateWindowExW(
                 WINDOW_EX_STYLE(0),

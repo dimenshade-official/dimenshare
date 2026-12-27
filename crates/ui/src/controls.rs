@@ -36,6 +36,8 @@ pub struct Controls {
 /// Distance from the window's edges. More than the width of the edges that resize it.
 const MARGIN: f32 = 14.0;
 const HEIGHT: f32 = 44.0;
+/// Makes the ends of a button half circles.
+const ROUND: f32 = HEIGHT / 2.0;
 const STOP_WIDTH: f32 = 116.0;
 /// Smallest window that has room for all buttons.
 pub(crate) const MIN_WINDOW: (f32, f32) = (300.0, 200.0);
@@ -84,71 +86,92 @@ impl Controls {
     /// Draws them into a window of this width.
     pub(crate) fn draw(&self, pen: Pen, width: f32) -> Result<()> {
         let pen = pen.faded(self.opacity);
-        // Dark glass with a thin bright edge, to stand out from any picture.
-        let plate = |area: Rect, round: f32| {
-            pen.faded(0.82).fill(area, round, BLACK)?;
-            pen.faded(0.22).outline(area, round, WHITE, 1.0)
-        };
-        const ROUND: f32 = HEIGHT / 2.0;
         let buttons = buttons(width);
-        let first = buttons[0].1;
+        let (first, last_small, stop) = (buttons[0].1, buttons[2].1, buttons[3].1);
 
-        let small = Rect(first.0, first.1, buttons[2].1.2, first.3);
-        plate(small, ROUND)?;
-        plate(buttons[3].1, ROUND)?;
+        plate(pen, Rect(first.0, first.1, last_small.2, first.3), ROUND)?;
+        plate(pen, stop, ROUND)?;
         for (control, area) in buttons {
-            let hover = self.hover == Some(control);
-            let icon = match control {
-                Control::Pin if self.pinned => Icon::Unpin,
-                Control::Pin => Icon::Pin,
-                Control::Minimise => Icon::Minimise,
-                Control::FullScreen if self.full_screen => Icon::Window,
-                Control::FullScreen => Icon::FullScreen,
-                Control::Stop => {
-                    if hover {
-                        pen.fill(area, ROUND, DEEP_RED)?;
-                    }
-                    let square = Rect::around((area.0 + 25.0, area.middle().1), 12.0);
-                    pen.fill(square, 3.0, if hover { WHITE } else { RED })?;
-                    let label = Rect(area.0 + 40.0, area.1, area.2 - 6.0, area.3);
-                    let style = Style(15.0, 600, TEXT);
-                    pen.text(label, self.describe(control), style, Align::Left)?;
-                    continue;
-                }
-            };
-            let active = control == Control::Pin && self.pinned;
-            if active || hover {
-                let back = if active { DEEP_VIOLET } else { LIFTED };
-                pen.fill(area.grown(-4.0), ROUND - 4.0, back)?;
+            match control {
+                Control::Stop => self.draw_stop(pen, area)?,
+                _ => self.draw_small(pen, control, area)?,
             }
-            pen.icon(area, icon, 16.0, TEXT)?;
         }
-
-        // The device's name, if there is room for a useful part of it.
-        let room = first.0 - 10.0 - MARGIN;
-        if room > 120.0 {
-            let needed = pen.width(&self.device, 15.0, 600)? + 38.0;
-            let tag = Rect(MARGIN, first.1, MARGIN + needed.min(room), first.3);
-            plate(tag, ROUND)?;
-            let label = Rect(tag.0 + 18.0, tag.1, tag.2 - 18.0, tag.3);
-            pen.text(label, &self.device, Style(15.0, 600, TEXT), Align::Left)?;
-        }
-
+        self.draw_device(pen, first)?;
         let hovered = buttons
             .into_iter()
             .find(|(control, _)| self.hover == Some(*control) && *control != Control::Stop);
         if let Some((control, area)) = hovered {
-            let text = self.describe(control);
-            let needed = pen.width(text, 14.0, 400)? + 24.0;
-            let left = (area.middle().0 - needed / 2.0)
-                .min(width - MARGIN - needed)
-                .max(6.0);
-            let tip = Rect(left, area.3 + 8.0, left + needed, area.3 + 40.0);
-            plate(tip, 16.0)?;
-            pen.text(tip, text, Style(14.0, 400, TEXT), Align::Centre)?;
+            self.draw_hint(pen, control, area, width)?;
         }
         Ok(())
     }
+
+    /// The button that stops mirroring, which has a label.
+    fn draw_stop(&self, pen: Pen, area: Rect) -> Result<()> {
+        let mut square_colour = RED;
+        if self.hover == Some(Control::Stop) {
+            pen.fill(area, ROUND, DEEP_RED)?;
+            square_colour = WHITE;
+        }
+        let square = Rect::around((area.0 + 25.0, area.middle().1), 12.0);
+        pen.fill(square, 3.0, square_colour)?;
+        let label = Rect(area.0 + 40.0, area.1, area.2 - 6.0, area.3);
+        let text = self.describe(Control::Stop);
+        pen.text(label, text, Style(15.0, 600, TEXT), Align::Left)
+    }
+
+    /// One of the buttons that only have an icon.
+    fn draw_small(&self, pen: Pen, control: Control, area: Rect) -> Result<()> {
+        let icon = match control {
+            Control::Pin if self.pinned => Icon::Unpin,
+            Control::Pin => Icon::Pin,
+            Control::Minimise => Icon::Minimise,
+            Control::FullScreen if self.full_screen => Icon::Window,
+            Control::FullScreen => Icon::FullScreen,
+            Control::Stop => return Ok(()),
+        };
+        let back = if control == Control::Pin && self.pinned {
+            Some(DEEP_VIOLET)
+        } else {
+            (self.hover == Some(control)).then_some(LIFTED)
+        };
+        if let Some(back) = back {
+            pen.fill(area.grown(-4.0), ROUND - 4.0, back)?;
+        }
+        pen.icon(area, icon, 16.0, TEXT)
+    }
+
+    /// The device's name left of the first button, if there is room for a useful part of it.
+    fn draw_device(&self, pen: Pen, first: Rect) -> Result<()> {
+        let room = first.0 - 10.0 - MARGIN;
+        if room <= 120.0 {
+            return Ok(());
+        }
+        let needed = pen.width(&self.device, 15.0, 600)? + 38.0;
+        let tag = Rect(MARGIN, first.1, MARGIN + needed.min(room), first.3);
+        plate(pen, tag, ROUND)?;
+        let label = Rect(tag.0 + 18.0, tag.1, tag.2 - 18.0, tag.3);
+        pen.text(label, &self.device, Style(15.0, 600, TEXT), Align::Left)
+    }
+
+    /// What the button under the mouse does.
+    fn draw_hint(&self, pen: Pen, control: Control, area: Rect, width: f32) -> Result<()> {
+        let text = self.describe(control);
+        let needed = pen.width(text, 14.0, 400)? + 24.0;
+        let left = (area.middle().0 - needed / 2.0)
+            .min(width - MARGIN - needed)
+            .max(6.0);
+        let tip = Rect(left, area.3 + 8.0, left + needed, area.3 + 40.0);
+        plate(pen, tip, 16.0)?;
+        pen.text(tip, text, Style(14.0, 400, TEXT), Align::Centre)
+    }
+}
+
+/// Dark glass with a thin bright edge, to stand out from any picture.
+fn plate(pen: Pen, area: Rect, round: f32) -> Result<()> {
+    pen.faded(0.82).fill(area, round, BLACK)?;
+    pen.faded(0.22).outline(area, round, WHITE, 1.0)
 }
 
 /// What a window says while the device sends no picture.

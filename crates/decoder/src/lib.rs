@@ -9,7 +9,7 @@
 //! holding some back to put them into display order. That suits mirroring, where
 //! pictures arrive in display order.
 //!
-//! Sound (AAC-ELD) is not decoded yet. Media Foundation does not support it.
+//! Media Foundation cannot decode the iPad's sound (AAC-ELD). The `audio` crate does that.
 
 // Media Foundation and Direct3D can only be called through unsafe functions.
 #![allow(unsafe_code)]

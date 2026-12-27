@@ -1,32 +1,38 @@
-//! The AirPlay server: the control connection and the mirroring stream.
+//! The AirPlay server: the control connection, and the streams of pictures and sound.
 //!
 //! - [`message`]: requests and responses as bytes
 //! - `session`: the state machine that answers them
 //! - `info`: the receiver's self-description
 //! - [`mirror`]: packets of the mirroring stream, decrypted and unpacked
+//! - [`sound`]: packets of the sound stream, put into order and decrypted
 //! - `timing`: clock comparison with the iPad
 //!
-//! Video leaves through the channel given to [`ControlServer::run`].
+//! Pictures and sound leave through the channels in [`Outputs`].
 
 mod info;
 pub mod message;
 pub mod mirror;
 mod session;
+pub mod sound;
 mod timing;
 
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use dimenshare_crypto::Identity;
 use message::Request;
 use mirror::VideoEvent;
 use session::Session;
+use sound::SoundEvent;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Notify, Semaphore, mpsc};
 use tokio::task::JoinSet;
+
+/// A device uses one or two. More than this is a fault, or someone filling the memory.
+const MAX_CONNECTIONS: usize = 32;
 
 /// What the receiver tells about itself. Has to match what discovery advertises.
 #[derive(Debug, Clone)]
@@ -55,11 +61,22 @@ pub struct Profile {
     pub max_fps: u32,
 }
 
+/// Where the server sends what it receives.
+#[derive(Debug, Clone)]
+pub struct Outputs {
+    /// Pictures. If this fills up, the iPad has to wait.
+    pub video: mpsc::Sender<VideoEvent>,
+    /// Sound. If this fills up, sound is lost.
+    pub sound: mpsc::Sender<SoundEvent>,
+}
+
 /// What all connections share.
 struct Context {
     profile: Profile,
     identity: Identity,
-    video: mpsc::Sender<VideoEvent>,
+    outputs: Outputs,
+    /// In decibels, as last set by a device.
+    volume: Mutex<f32>,
     /// One permit: one device mirrors at a time.
     turn: Arc<Semaphore>,
 }
@@ -83,20 +100,21 @@ impl ControlServer {
         self.listener.local_addr()
     }
 
-    /// Answers connections and sends received video to `video`. Never returns.
+    /// Answers connections and sends what they bring to `outputs`. Never returns.
     /// Dropping the future closes the port and all connections. A signal on `hang_up`
     /// closes only the connections, which ends mirroring on the device as well.
     pub async fn run(
         self,
         profile: Profile,
         identity: Identity,
-        video: mpsc::Sender<VideoEvent>,
+        outputs: Outputs,
         hang_up: Arc<Notify>,
     ) {
         let context = Arc::new(Context {
             profile,
             identity,
-            video,
+            outputs,
+            volume: Mutex::new(0.0),
             turn: Arc::new(Semaphore::new(1)),
         });
         let mut connections = JoinSet::new();
@@ -111,9 +129,13 @@ impl ControlServer {
             };
             match accepted {
                 Ok((stream, client)) => {
-                    let session = Session::new(Arc::clone(&context), client);
                     // Forget the ones that have ended.
                     while connections.try_join_next().is_some() {}
+                    if connections.len() >= MAX_CONNECTIONS {
+                        tracing::warn!(%client, "too many connections; closed the new one");
+                        continue;
+                    }
+                    let session = Session::new(Arc::clone(&context), client);
                     connections.spawn(async move {
                         tracing::info!(%client, "connected");
                         match serve(stream, session).await {

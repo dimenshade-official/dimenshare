@@ -2,17 +2,20 @@
 //! picture. It cannot wrap a key for FairPlay, so it sends a random one and unwraps
 //! that itself. Whether playfair does the same as an iPad, only an iPad can tell.
 //!
-//! The video is a real H.264 file. What comes out has to equal it byte for byte.
+//! The video is a real H.264 file. What comes out has to equal it byte for byte, and so
+//! does the sound, which is made up.
 
 use std::net::Ipv4Addr;
 use std::sync::Arc;
 use std::time::Duration;
 
 use aes::Aes128;
-use ctr::cipher::{KeyIvInit, StreamCipher};
+use cbc::cipher::{BlockModeEncrypt, KeyIvInit};
+use ctr::cipher::StreamCipher;
 use dimenshare_crypto::{FairPlay, Identity};
 use dimenshare_rtsp_server::mirror::VideoEvent;
-use dimenshare_rtsp_server::{ControlServer, Profile};
+use dimenshare_rtsp_server::sound::SoundEvent;
+use dimenshare_rtsp_server::{ControlServer, Outputs, Profile};
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use plist::{Dictionary, Value};
 use sha2::{Digest, Sha512};
@@ -26,6 +29,7 @@ const CLIP: &[u8] = include_bytes!("fixtures/clip.h264");
 const WRAPPED_KEY: [u8; 72] = [0xEE; 72];
 /// Large enough that a property list stores it as a negative number.
 const STREAM_ID: u64 = 0xF234_5678_9ABC_DEF0;
+const SOUND_IV: [u8; 16] = *b"where it starts!";
 const PATIENCE: Duration = Duration::from_secs(5);
 
 /// The iPad's two `/fp-setup` messages.
@@ -38,12 +42,14 @@ fn fairplay_messages() -> [Vec<u8>; 2] {
     ]
 }
 
-async fn start() -> (u16, mpsc::Receiver<VideoEvent>) {
-    let (port, events, _) = start_with_hang_up().await;
-    (port, events)
+struct Server {
+    port: u16,
+    video: mpsc::Receiver<VideoEvent>,
+    sound: mpsc::Receiver<SoundEvent>,
+    hang_up: Arc<Notify>,
 }
 
-async fn start_with_hang_up() -> (u16, mpsc::Receiver<VideoEvent>, Arc<Notify>) {
+async fn start() -> Server {
     let folder = tempfile::tempdir().unwrap();
     let identity = Identity::load_or_create(&folder.path().join("identity.toml")).unwrap();
     let profile = Profile {
@@ -61,10 +67,20 @@ async fn start_with_hang_up() -> (u16, mpsc::Receiver<VideoEvent>, Arc<Notify>) 
     };
     let server = ControlServer::bind(0).await.unwrap();
     let port = server.local_addr().unwrap().port();
-    let (video, events) = mpsc::channel(4);
+    let (video_out, video) = mpsc::channel(4);
+    let (sound_out, sound) = mpsc::channel(64);
+    let outputs = Outputs {
+        video: video_out,
+        sound: sound_out,
+    };
     let hang_up = Arc::new(Notify::new());
-    tokio::spawn(server.run(profile, identity, video, Arc::clone(&hang_up)));
-    (port, events, hang_up)
+    tokio::spawn(server.run(profile, identity, outputs, Arc::clone(&hang_up)));
+    Server {
+        port,
+        video,
+        sound,
+        hang_up,
+    }
 }
 
 /// A minimal AirPlay sender.
@@ -160,7 +176,7 @@ impl Ipad {
     async fn set_up(&mut self, timing_port: u16) -> (u16, Dictionary) {
         let request = dictionary([
             ("ekey", Value::Data(WRAPPED_KEY.to_vec())),
-            ("eiv", Value::Data(vec![0; 16])),
+            ("eiv", Value::Data(SOUND_IV.to_vec())),
             ("timingPort", timing_port.into()),
             ("name", "Test iPad".into()),
         ]);
@@ -259,7 +275,21 @@ fn encode_clip(mut cipher: ctr::Ctr128BE<Aes128>) -> (Vec<u8>, Vec<Vec<u8>>) {
     (stream, pictures)
 }
 
-async fn next(events: &mut mpsc::Receiver<VideoEvent>) -> VideoEvent {
+/// One packet as on the sound port.
+fn sound_packet(key: &[u8; 16], sequence: u16, payload: &[u8]) -> Vec<u8> {
+    let mut packet = vec![0x80, 0x60];
+    packet.extend(sequence.to_be_bytes());
+    packet.extend((u32::from(sequence) * 480).to_be_bytes());
+    packet.extend([0; 4]);
+    // Whole blocks are encrypted, and the rest is not.
+    let mut payload = payload.to_vec();
+    let (blocks, _) = aes::Block::slice_as_chunks_mut(&mut payload);
+    cbc::Encryptor::<Aes128>::new(&(*key).into(), &SOUND_IV.into()).encrypt_blocks(blocks);
+    packet.extend(payload);
+    packet
+}
+
+async fn next<T>(events: &mut mpsc::Receiver<T>) -> T {
     timeout(PATIENCE, events.recv())
         .await
         .expect("no event")
@@ -268,7 +298,12 @@ async fn next(events: &mut mpsc::Receiver<VideoEvent>) -> VideoEvent {
 
 #[tokio::test]
 async fn a_whole_mirroring_session() {
-    let (port, mut events) = start().await;
+    let Server {
+        port,
+        video: mut events,
+        mut sound,
+        hang_up: _hang_up,
+    } = start().await;
     let mut ipad = Ipad::connect(port).await;
 
     let question = dictionary([("qualifier", Value::Array(vec!["txtAirPlay".into()]))]);
@@ -292,6 +327,8 @@ async fn a_whole_mirroring_session() {
         .unwrap();
     assert_eq!((length, &question[..2]), (32, &[0x80, 0xD2][..]));
 
+    let sound_control = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+    let sound_control_port = sound_control.local_addr().unwrap().port();
     let streams = dictionary([(
         "streams",
         Value::Array(vec![
@@ -299,7 +336,11 @@ async fn a_whole_mirroring_session() {
                 ("type", 110.into()),
                 ("streamConnectionID", STREAM_ID.cast_signed().into()),
             ]),
-            dictionary([("type", 96.into())]),
+            dictionary([
+                ("type", 96.into()),
+                ("ct", 8.into()),
+                ("controlPort", sound_control_port.into()),
+            ]),
         ]),
     )]);
     let (_, answer) = ipad.send_plist("SETUP", "rtsp://x/1", streams).await;
@@ -362,15 +403,102 @@ async fn a_whole_mirroring_session() {
     assert_eq!(formats, 2, "one per keyframe");
     assert!(received == pictures, "the video must come out unchanged");
 
+    // Sound, with one packet lost on the way.
+    let payloads: Vec<Vec<u8>> = (0..6).map(|i| (i..i + 40 + i).collect()).collect();
+    assert_eq!(next(&mut sound).await, SoundEvent::Started);
+    let mut clock = [&[0x90, 0xD4, 0, 4, 0, 0, 1, 0xE0][..], &[0; 12]].concat();
+    clock[8..12].copy_from_slice(&2_208_988_807_u32.to_be_bytes());
+    let to = |index, key| (Ipv4Addr::LOCALHOST, port_of(index, key));
+    sound_control
+        .send_to(&clock, to(1, "controlPort"))
+        .await
+        .unwrap();
+    let time = Duration::from_secs(7);
+    assert_eq!(
+        next(&mut sound).await,
+        SoundEvent::Clock { sample: 480, time }
+    );
+    for sequence in [0, 0, 2, 3, 4, 5] {
+        let packet = sound_packet(&session_key, sequence, &payloads[usize::from(sequence)]);
+        sound_control
+            .send_to(&packet, to(1, "dataPort"))
+            .await
+            .unwrap();
+    }
+    let mut request = [0; 64];
+    let (length, _) = timeout(PATIENCE, sound_control.recv_from(&mut request))
+        .await
+        .expect("the receiver must ask for the lost packet")
+        .unwrap();
+    assert_eq!(request[..length], [0x80, 0xD5, 0, 0, 0, 1, 0, 1]);
+    let again = sound_packet(&session_key, 1, &payloads[1]);
+    sound_control
+        .send_to(
+            &[&[0x80, 0xD6, 0, 1], &again[..]].concat(),
+            to(1, "controlPort"),
+        )
+        .await
+        .unwrap();
+    for (index, payload) in payloads.into_iter().enumerate() {
+        let expected = SoundEvent::Packet {
+            sample: index as u32 * 480,
+            data: payload,
+        };
+        assert_eq!(next(&mut sound).await, expected);
+    }
+
+    let volume = b"volume: -20.000000\r\n";
+    let (status, _) = ipad.send("SET_PARAMETER", "rtsp://x/1", volume).await;
+    assert_eq!(status, 200);
+    let SoundEvent::Volume { gain } = next(&mut sound).await else {
+        panic!("the volume must arrive");
+    };
+    assert!((gain - 0.1).abs() < 1e-6);
+    let (_, answer) = ipad
+        .send("GET_PARAMETER", "rtsp://x/1", b"volume\r\n")
+        .await;
+    assert_eq!(answer, volume);
+
     assert_eq!(ipad.send("FLUSH", "rtsp://x/1", b"").await.0, 200);
+    assert_eq!(next(&mut sound).await, SoundEvent::Flush);
     assert_eq!(ipad.send("TEARDOWN", "rtsp://x/1", b"").await.0, 200);
     assert_eq!(next(&mut events).await, VideoEvent::Ended);
+    assert_eq!(next(&mut sound).await, SoundEvent::Ended);
+}
+
+#[tokio::test]
+async fn unknown_kinds_of_sound_are_refused_and_streams_can_be_ended_alone() {
+    let Server {
+        port, mut sound, ..
+    } = start().await;
+    let mut ipad = Ipad::connect(port).await;
+    ipad.pair().await;
+    ipad.fairplay().await;
+    ipad.set_up(9).await;
+
+    let streams = |kind: u64| {
+        let stream = dictionary([
+            ("type", 96.into()),
+            ("ct", kind.into()),
+            ("controlPort", 9.into()),
+        ]);
+        dictionary([("streams", Value::Array(vec![stream]))])
+    };
+    // 2 is ALAC, which is used for music without mirroring.
+    let (status, _) = ipad.send_plist("SETUP", "rtsp://x/1", streams(2)).await;
+    assert_eq!(status, 400);
+    let (status, _) = ipad.send_plist("SETUP", "rtsp://x/1", streams(8)).await;
+    assert_eq!(status, 200);
+    assert_eq!(next(&mut sound).await, SoundEvent::Started);
+    let (status, _) = ipad.send_plist("TEARDOWN", "rtsp://x/1", streams(8)).await;
+    assert_eq!(status, 200);
+    assert_eq!(next(&mut sound).await, SoundEvent::Ended);
 }
 
 #[tokio::test]
 async fn requests_out_of_order_are_refused() {
-    let (port, _events) = start().await;
-    let mut ipad = Ipad::connect(port).await;
+    let server = start().await;
+    let mut ipad = Ipad::connect(server.port).await;
 
     assert_eq!(ipad.fairplay().await, [455, 455]);
     assert_eq!(ipad.set_up(9).await.0, 455);
@@ -389,8 +517,9 @@ async fn requests_out_of_order_are_refused() {
 
 #[tokio::test]
 async fn one_device_at_a_time() {
-    let (port, _events) = start().await;
-    let (mut first, mut second) = (Ipad::connect(port).await, Ipad::connect(port).await);
+    let server = start().await;
+    let mut first = Ipad::connect(server.port).await;
+    let mut second = Ipad::connect(server.port).await;
     for ipad in [&mut first, &mut second] {
         ipad.pair().await;
         ipad.fairplay().await;
@@ -413,7 +542,12 @@ async fn one_device_at_a_time() {
 
 #[tokio::test]
 async fn hanging_up_ends_the_session_and_lets_the_device_come_back() {
-    let (port, mut events, hang_up) = start_with_hang_up().await;
+    let Server {
+        port,
+        video: mut events,
+        sound: _sound,
+        hang_up,
+    } = start().await;
     for _ in 0..2 {
         let mut ipad = Ipad::connect(port).await;
         ipad.pair().await;
@@ -429,4 +563,26 @@ async fn hanging_up_ends_the_session_and_lets_the_device_come_back() {
         assert!(read.expect("still connected").is_err());
         assert!(matches!(next(&mut events).await, VideoEvent::Ended));
     }
+}
+
+#[tokio::test]
+async fn too_many_connections_are_closed_and_make_room_again() {
+    let server = start().await;
+    let mut open = Vec::new();
+    for _ in 0..32 {
+        open.push(Ipad::connect(server.port).await);
+    }
+    for ipad in &mut open {
+        assert_eq!(ipad.send("OPTIONS", "*", b"").await.0, 200);
+    }
+    let address = (Ipv4Addr::LOCALHOST, server.port);
+    let mut refused = TcpStream::connect(address).await.unwrap();
+    let mut buffer = [0; 1];
+    let end = timeout(PATIENCE, refused.read(&mut buffer)).await.unwrap();
+    assert!(matches!(end, Ok(0) | Err(_)), "one too many must be closed");
+
+    drop(open);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let mut ipad = Ipad::connect(server.port).await;
+    assert_eq!(ipad.send("OPTIONS", "*", b"").await.0, 200);
 }
