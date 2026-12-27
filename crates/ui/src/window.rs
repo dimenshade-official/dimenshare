@@ -251,7 +251,7 @@ impl<F: FnMut(WindowEvent)> ApplicationHandler<Request> for App<F> {
             .with_title("Dimenshare")
             .with_class_name(CLASS)
             .with_inner_size(LogicalSize::new(home::SIZE.0, home::SIZE.1))
-            .with_title_background_color(Some(Color::from_rgb(0x12, 0x20, 0x2B)))
+            .with_title_background_color(Some(title_bar()))
             .with_resizable(false)
             .with_enabled_buttons(WindowButtons::MINIMIZE | WindowButtons::CLOSE)
             .with_visible(false)
@@ -1005,6 +1005,12 @@ pub fn system_language() -> Language {
     } else {
         Language::English
     }
+}
+
+/// The colour at the top of the home screen, so that the title bar continues it.
+fn title_bar() -> Color {
+    let [_, red, green, blue] = crate::pen::EMBER.to_be_bytes();
+    Color::from_rgb(red, green, blue)
 }
 
 #[cfg(test)]

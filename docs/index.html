@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dimenshare: หน้าจอ iPad ขึ้นบนคอม</title>
 <meta name="description" content="โปรแกรมฟรีสำหรับ Windows รับภาพจาก iPad และ iPhone ผ่าน Wi-Fi ไม่ต้องลงแอปบน iPad">
-<meta name="theme-color" content="#5BD6A2">
+<meta name="theme-color" content="#1A0505">
+<meta name="color-scheme" content="dark">
 <link rel="canonical" href="https://dimenshare.dimenshade.com/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://dimenshare.dimenshade.com/">
@@ -16,132 +17,276 @@
 <link rel="icon" href="icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai+Looped:wght@400;600&family=Mitr:wght@600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;600;700&family=Inter:wght@400;600&family=Manrope:wght@600;700&display=swap">
 <style>
   :root {
-    --mint: #5BD6A2;
-    --mint-pale: #DFF7EC;
-    --ink: #12202B;
-    --ink-soft: #46596A;
-    --marigold: #FFB938;
-    --white: #FFFFFF;
-    --display: "Mitr", "Leelawadee UI", "Noto Sans Thai", sans-serif;
-    --body: "IBM Plex Sans Thai Looped", "Leelawadee UI", "Noto Sans Thai Looped", "Segoe UI", sans-serif;
+    --red: #EF233C;
+    --deep-red: #D91E36; /* behind small white text, which is easier to read on it */
+    --ember: #1A0505;
+    --card: #0D090A;
+    --edge: rgb(255 255 255 / 0.1);
+    --glass: rgb(255 255 255 / 0.05);
+    --text: #FAFAFA;
+    --quiet: #A9A3A5;
+    --display: "Manrope", "Anuphan", "Leelawadee UI", "Noto Sans Thai", sans-serif;
+    --body: "Inter", "Anuphan", "Leelawadee UI", "Noto Sans Thai", sans-serif;
   }
   * { box-sizing: border-box; margin: 0; }
-  html { -webkit-text-size-adjust: 100%; }
-  body { background: var(--white); color: var(--ink); font: 400 1.0625rem/1.7 var(--body); }
+  html { -webkit-text-size-adjust: 100%; background: #000; scroll-behavior: smooth; scroll-padding-top: 6rem; }
+  body { color: var(--text); font: 400 1.0625rem/1.7 var(--body); overflow-x: hidden; }
+  ::selection { background: var(--red); color: #fff; }
   /* Both languages are in the page, and only one is shown. */
   html[lang="th"] [lang="en"], html[lang="en"] [lang="th"] { display: none; }
-  h1, h2, h3 { font-family: var(--display); font-weight: 600; text-wrap: balance; }
+  h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: -0.02em; text-wrap: balance; }
+  html[lang="th"] :is(h1, h2, h3) { letter-spacing: 0; }
   a { color: inherit; text-underline-offset: 0.2em; }
-  :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; border-radius: 4px; }
-  .wrap { width: min(100% - 2.5rem, 68rem); margin-inline: auto; }
+  svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  :focus-visible { outline: 2px solid #fff; outline-offset: 4px; border-radius: 6px; }
+  .wrap { width: min(100% - 2.5rem, 72rem); margin-inline: auto; }
 
-  .hero { background: var(--mint); overflow: hidden; }
-  .top { display: flex; align-items: center; justify-content: space-between; padding-block: 1.25rem; }
-  .brand { display: flex; align-items: center; gap: 0.6rem; font: 600 1.125rem/1 var(--display); }
-  .brand img { width: 2rem; height: 2rem; display: block; }
-  .language { font: inherit; color: inherit; background: none; border: 0; padding: 0.5rem; margin-right: -0.5rem; cursor: pointer; text-decoration: underline; text-underline-offset: 0.2em; }
-  .pitch { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 3.5rem; align-items: center; padding-block: 2.5rem 5rem; }
-  h1 { font-size: clamp(2.5rem, 5.4vw, 4rem); line-height: 1.2; }
-  .lead { margin-top: 1.25rem; max-width: 30rem; }
-  .download { display: inline-block; margin-top: 2rem; padding: 0.95rem 1.75rem; border-radius: 0.9rem; background: var(--ink); color: var(--white); font: 600 1.1875rem/1.4 var(--display); text-decoration: none; }
-  .download:hover { background: #1E3444; }
-  .needs { margin-top: 0.85rem; font-size: 0.9375rem; }
-  .elsewhere { display: none; margin-top: 0.85rem; padding: 0.6rem 0.9rem; border-radius: 0.6rem; background: var(--white); font-size: 0.9375rem; }
+  /* Behind everything: red light from above, stars and a grid that fades out. */
+  .sky { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: linear-gradient(var(--ember), #000); }
+  .sky::before { content: ""; position: absolute; left: 50%; top: 45%; width: 56rem; height: 56rem; translate: -50% -50%; background: radial-gradient(closest-side, rgb(239 35 60 / 0.16), transparent); }
+  .sky::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(255 255 255 / 0.035) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / 0.035) 1px, transparent 1px); background-size: 40px 40px; mask-image: radial-gradient(circle at center, #000 35%, transparent 80%); }
+  .stars { position: absolute; top: 0; left: 0; width: 1px; height: 1px; opacity: 0.7; animation: drift 90s linear infinite; box-shadow: 234px 124px #fff, 654px 345px #fff, 876px 12px #fff, 1200px 800px #fff, 400px 1500px #fff, 1800px 200px #fff, 100px 1000px #fff, 900px 1900px #fff, 500px 600px #fff, 1400px 100px #fff, 300px 400px #fff, 1600px 1200px #fff, 123px 1256px #fff, 789px 1734px #fff, 1100px 1300px #fff, 1500px 1500px #fff, 1700px 700px #fff, 250px 1800px #fff; }
+  .stars::after { content: ""; position: absolute; top: 2000px; left: 0; width: 1px; height: 1px; box-shadow: inherit; }
+  @keyframes drift { to { transform: translateY(-2000px); } }
+
+  .top { position: fixed; z-index: 10; inset: 0 0 auto; padding: 1.25rem 1rem 2.5rem; background: linear-gradient(rgb(0 0 0 / 0.75), transparent); pointer-events: none; }
+  .top nav { pointer-events: auto; max-width: 64rem; margin-inline: auto; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.5rem 0.5rem 0.5rem 1.25rem; border: 1px solid var(--edge); border-radius: 99px; background: rgb(0 0 0 / 0.6); backdrop-filter: blur(20px); }
+  .brand { display: flex; align-items: center; gap: 0.6rem; font: 700 1.125rem/1 var(--display); letter-spacing: -0.02em; text-decoration: none; }
+  .brand img { width: 1.75rem; height: 1.75rem; display: block; }
+  .links { display: flex; gap: 2rem; font-size: 0.9375rem; }
+  .links a { color: var(--quiet); text-decoration: none; transition: color 0.2s; }
+  .links a:hover { color: #fff; }
+  .tools { display: flex; align-items: center; gap: 0.5rem; }
+  .language { font: inherit; font-size: 0.9375rem; color: var(--quiet); background: none; border: 0; padding: 0.4rem 0.75rem; cursor: pointer; }
+  .language:hover { color: #fff; }
+  .get { padding: 0.45rem 1.1rem; border-radius: 99px; background: var(--deep-red); color: #fff; font-size: 0.9375rem; font-weight: 600; text-decoration: none; transition: background 0.2s; }
+  .get:hover { background: var(--red); }
+
+  .hero { padding-block: 10rem 5rem; text-align: center; }
+  .badge { display: inline-flex; align-items: center; gap: 0.6rem; padding: 0.35rem 1.1rem; border: 1px solid var(--edge); border-radius: 99px; background: var(--glass); font-size: 0.875rem; color: #F8DADD; }
+  .badge i { position: relative; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--red); }
+  .badge i::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--red); animation: ping 1.6s ease-out infinite; }
+  @keyframes ping { to { transform: scale(2.6); opacity: 0; } }
+  h1 { margin-top: 1.5rem; padding-top: 0.1em; font-size: clamp(2.75rem, 8.2vw, 6rem); line-height: 1.25; color: transparent; background: linear-gradient(#fff 35%, rgb(255 255 255 / 0.5)); background-clip: text; -webkit-background-clip: text; }
+  h1 em { position: relative; display: inline-block; font-style: normal; color: var(--red); }
+  h1 em svg { position: absolute; left: 0; bottom: -0.02em; width: 100%; height: 0.14em; opacity: 0.6; }
+  .lead { margin: 1.25rem auto 0; max-width: 40rem; font-size: clamp(1.125rem, 2vw, 1.375rem); color: var(--quiet); text-wrap: balance; }
+  .actions { margin-top: 2.5rem; display: flex; flex-wrap: wrap; justify-content: center; gap: 1rem; }
+  .actions a, .last a { display: inline-flex; align-items: center; gap: 0.6rem; font-weight: 600; text-decoration: none; }
+  .actions svg, .last svg { width: 1.25rem; height: 1.25rem; }
+
+  /* A light runs around the edge of the button. */
+  @property --turn { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+  @keyframes turn { to { --turn: 360deg; } }
+  .download { padding: 1rem 2.25rem; border: 2px solid transparent; border-radius: 99px; font-size: 1.125rem; color: #fff; background: radial-gradient(circle at 50% 120%, rgb(239 35 60 / 0.55), transparent 70%) padding-box, linear-gradient(#0B0506, #0B0506) padding-box, conic-gradient(from var(--turn), rgb(239 35 60 / 0.35), var(--red) 12%, #FF8A98 22%, var(--red) 32%, rgb(239 35 60 / 0.35) 45%) border-box; box-shadow: 0 0 3rem rgb(239 35 60 / 0.25); animation: turn 3s linear infinite; transition: box-shadow 0.25s; }
+  .download:hover { box-shadow: 0 0 4rem rgb(239 35 60 / 0.55); }
+  .source { padding: 1rem 2rem; border: 1px solid #353033; border-radius: 99px; background: #171314; color: #D8D3D5; transition: background 0.2s, color 0.2s; }
+  .source:hover { background: #272022; color: #fff; }
+  .needs { margin-top: 1.25rem; font-size: 0.9375rem; color: var(--quiet); }
+  .elsewhere { display: none; margin: 1rem auto 0; width: fit-content; padding: 0.6rem 1.1rem; border: 1px solid var(--red); border-radius: 0.75rem; font-size: 0.9375rem; }
   .not-windows .elsewhere { display: block; }
+  .rise { animation: rise 0.8s ease-out both; animation-delay: calc(var(--n) * 0.1s); }
+  @keyframes rise { from { opacity: 0; transform: translateY(20px); } }
 
   /* The two screens. Drawing on the tablet appears on the PC. */
-  .screens { position: relative; padding-bottom: 12%; }
-  .pc { width: 88%; margin-left: auto; }
-  .pc-screen { aspect-ratio: 16 / 10; border: 0.8rem solid var(--ink); border-radius: 1.4rem; background: var(--ink); position: relative; }
-  .pc-screen canvas { position: absolute; inset: 0; margin: auto; height: 100%; aspect-ratio: 3 / 4; border-radius: 0.35rem; }
-  .pc-stand { width: 26%; height: 0.8rem; margin: 1rem auto 0; border-radius: 0.4rem; background: var(--ink); }
-  .tablet { position: absolute; left: 0; bottom: 0; width: 36%; padding: 0.6rem; border-radius: 1.3rem; background: var(--white); border: 0.2rem solid var(--ink); }
-  .tablet canvas { width: 100%; aspect-ratio: 3 / 4; border-radius: 0.75rem; cursor: crosshair; touch-action: none; border: 1px solid #D6E2DC; }
-  canvas { display: block; background: var(--white); }
-  .hint { position: absolute; inset: auto 0 1.3rem; text-align: center; font-size: 0.9375rem; font-weight: 600; pointer-events: none; transition: opacity 0.2s; }
+  .screens { position: relative; max-width: 50rem; margin: 5rem auto 0; padding-bottom: 7%; }
+  .screens::before { content: ""; position: absolute; inset: -15% -10%; background: radial-gradient(closest-side, rgb(239 35 60 / 0.28), transparent); }
+  .pc { position: relative; width: 86%; margin-left: auto; }
+  .pc-screen { aspect-ratio: 16 / 9.6; border: 1px solid #5B4F52; border-radius: 1.4rem; background: #000; box-shadow: inset 0 0 0 0.7rem #000; position: relative; padding: 0.8rem; }
+  .pc-screen canvas { height: 100%; aspect-ratio: 3 / 4; margin-inline: auto; border-radius: 0.35rem; }
+  .pc-stand { width: 24%; height: 0.6rem; margin: 0.9rem auto 0; border-radius: 0.4rem; background: #3A3134; }
+  .tablet { position: absolute; left: 0; bottom: 0; width: 32%; padding: 0.55rem; border-radius: 1.3rem; background: #000; border: 1px solid #7A6A6E; box-shadow: 0 1rem 4rem #000; }
+  .tablet canvas { width: 100%; aspect-ratio: 3 / 4; border-radius: 0.8rem; cursor: crosshair; touch-action: none; }
+  canvas { display: block; background: #171012; }
+  .hint { position: absolute; inset: auto 0 1.2rem; font-size: 0.9375rem; font-weight: 600; pointer-events: none; transition: opacity 0.2s; }
   .drawn .hint { opacity: 0; }
 
-  .steps { padding-block: 5rem 2rem; }
-  h2 { font-size: clamp(1.75rem, 3.4vw, 2.375rem); line-height: 1.35; }
-  .steps ol { list-style: none; padding: 0; margin-top: 2.5rem; display: grid; gap: 4rem; }
-  .steps li { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr) minmax(0, 1.15fr); gap: 1.25rem 2.5rem; align-items: start; }
-  .number { font: 600 3.25rem/1 var(--display); color: var(--ink); }
-  h3 { font-size: 1.375rem; line-height: 1.5; }
-  .steps p { margin-top: 0.6rem; color: var(--ink-soft); max-width: 34rem; }
-  .steps strong { color: var(--ink); font-weight: 600; }
-  .steps img { display: block; width: 100%; height: auto; border-radius: 0.75rem; }
+  main { overflow-x: clip; }
+  section { padding-block: 6rem; }
+  h2 { font-size: clamp(2rem, 4.4vw, 3.25rem); line-height: 1.35; text-align: center; }
+  h2 b { font-weight: inherit; color: var(--red); }
 
-  .warning { background: #0A5AA8; color: var(--white); padding: 1.4rem 1.5rem; font: 400 0.9375rem/1.6 "Segoe UI", var(--body); border-radius: 0.25rem; }
+  .grid { margin-top: 3.5rem; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
+  .card { position: relative; overflow: hidden; display: flex; flex-direction: column; padding: 2rem; border: 1px solid var(--edge); border-radius: 0.9rem; background: rgb(0 0 0 / 0.55); transition: border-color 0.25s; }
+  .card::before { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at top right, rgb(239 35 60 / 0.22), transparent 65%); opacity: 0; transition: opacity 0.25s; pointer-events: none; }
+  .card:hover { border-color: rgb(255 255 255 / 0.22); }
+  .card:hover::before { opacity: 1; }
+  .wide { grid-column: span 2; }
+  .tall { grid-row: span 2; background: linear-gradient(rgb(40 28 31 / 0.6), #000); }
+  .sign { width: 3rem; height: 3rem; padding: 0.75rem; margin-bottom: 1.25rem; border: 1px solid var(--edge); border-radius: 0.6rem; background: var(--glass); color: var(--red); }
+  h3 { font-size: 1.375rem; line-height: 1.5; }
+  .tall h3 { font-size: clamp(1.5rem, 2.6vw, 2rem); line-height: 1.4; }
+  .card p, .steps p { margin-top: 0.5rem; color: var(--quiet); }
+  .tall > p { font-size: 1.125rem; }
+
+  .list { width: min(100%, 24rem); margin: auto auto 0; border-radius: 1.5rem; padding: 1.1rem; background: #211A1C; }
+  .tall .list { translate: 0 1rem; }
+  .card .list p, .list p { margin: 0 0 0.75rem; text-align: center; font-weight: 600; color: var(--text); }
+  .list div { display: flex; align-items: center; gap: 0.9rem; padding: 0.8rem 1rem; border: 1.5px solid var(--red); border-radius: 0.9rem; background: #151012; font-weight: 600; }
+  .list svg { width: 1.7rem; stroke-width: 3; }
+  .bar { display: flex; gap: 0.5rem; margin-top: 1.5rem; }
+  .bar > span { display: flex; align-items: center; gap: 1.4rem; height: 2.75rem; padding-inline: 1.1rem; border: 1px solid rgb(255 255 255 / 0.2); border-radius: 99px; background: #000; font-size: 0.9375rem; font-weight: 600; }
+  .bar svg { width: 1.1rem; height: 1.1rem; }
+  .bar i { width: 0.75rem; height: 0.75rem; border-radius: 0.2rem; background: var(--red); }
+  .bar > span:last-child { gap: 0.6rem; }
+
+  .banner { background: var(--red); color: #000; text-align: center; }
+  .banner h2 { font-size: clamp(2rem, 5vw, 3.75rem); }
+  .banner p { margin: 1rem auto 0; max-width: 40rem; font-size: 1.125rem; font-weight: 600; text-wrap: balance; }
+
+  .steps ol { list-style: none; padding: 0; margin-top: 3.5rem; display: grid; gap: 1rem; }
+  .steps li { display: grid; grid-template-columns: 4rem minmax(0, 1fr) minmax(0, 1.2fr); gap: 1.25rem 2rem; align-items: center; padding: 2.5rem; border: 1px solid var(--edge); border-radius: 0.9rem; background: rgb(0 0 0 / 0.55); }
+  .number { align-self: start; font: 700 4rem/1 var(--display); color: var(--red); }
+  .steps li > div:nth-child(2) { align-self: start; }
+  .steps strong { color: var(--text); font-weight: 600; }
+  .steps img { display: block; width: 100%; height: auto; border: 1px solid var(--edge); border-radius: 0.75rem; }
+  .warning { background: #0A5AA8; color: #fff; padding: 1.4rem 1.5rem; font: 400 0.9375rem/1.6 "Segoe UI", var(--body); border-radius: 0.25rem; }
   .warning b { display: block; font-size: 1.25rem; font-weight: 400; margin-bottom: 0.5rem; }
   .warning u { text-underline-offset: 0.2em; }
-  .warning span span { display: inline-block; }
-  .press { display: inline-block; margin-top: 0.9rem; padding: 0.25rem 1.1rem; border: 2px solid var(--white); }
+  .press { display: inline-block; margin-top: 0.9rem; padding: 0.25rem 1.1rem; border: 2px solid #fff; }
 
-  .list { background: var(--mint-pale); border-radius: 1.4rem; padding: 1.25rem; font-size: 1rem; }
-  .list p { margin: 0 0 0.75rem; text-align: center; color: var(--ink); font-weight: 600; }
-  .list div { display: flex; align-items: center; gap: 0.9rem; padding: 0.8rem 1rem; border-radius: 0.8rem; background: var(--white); font-weight: 600; }
-  .list svg { width: 1.7rem; flex: none; }
+  .help { max-width: 52rem; }
+  .help-items { margin-top: 2.5rem; display: grid; gap: 0.75rem; }
+  details { border: 1px solid var(--edge); border-radius: 0.9rem; background: rgb(0 0 0 / 0.55); }
+  details[open] { border-color: rgb(239 35 60 / 0.6); }
+  summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.1rem 1.5rem; cursor: pointer; font-weight: 600; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary svg { width: 1.1rem; height: 1.1rem; color: var(--red); transition: rotate 0.2s; }
+  details[open] summary svg { rotate: 45deg; }
+  details p { padding: 0 1.5rem 1.3rem; color: var(--quiet); }
 
-  .help { padding-block: 4rem 5rem; }
-  .help-items { margin-top: 1.5rem; border-bottom: 1px solid #D5DEE4; }
-  details { border-top: 1px solid #D5DEE4; }
-  summary { padding: 1rem 0; cursor: pointer; font-weight: 600; }
-  details p { padding-bottom: 1.25rem; max-width: 44rem; color: var(--ink-soft); }
+  .last { text-align: center; padding-top: 3rem; }
+  .last h2 { font-size: clamp(2.5rem, 7vw, 4.5rem); }
+  .last a { margin-top: 2rem; }
 
-  footer { background: var(--ink); color: #C9D6DF; padding-block: 2.25rem; font-size: 0.9375rem; }
-  footer p + p { margin-top: 0.4rem; }
-  footer :focus-visible { outline-color: var(--mint); }
+  footer { overflow: hidden; border-top: 1px solid #211A1C; background: #000; padding-top: 3rem; font-size: 0.9375rem; color: var(--quiet); }
+  .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem 3rem; }
+  .foot p { max-width: 40rem; }
+  .foot div { display: flex; gap: 1.5rem; }
+  .foot a:hover { color: #fff; }
+  .giant { margin-top: 2rem; text-align: center; font: 700 15.5vw/0.95 var(--display); letter-spacing: -0.05em; color: transparent; -webkit-text-stroke: 1px rgb(255 255 255 / 0.16); user-select: none; white-space: nowrap; translate: 0 12%; }
 
-  @media (max-width: 52rem) {
-    .pitch { grid-template-columns: minmax(0, 1fr); gap: 3rem; padding-block: 1.5rem 3.5rem; }
-    .steps { padding-top: 3.5rem; }
-    .steps ol { gap: 3rem; }
-    .steps li { grid-template-columns: 2.5rem minmax(0, 1fr); gap: 1.25rem 1rem; }
-    .number { font-size: 2.25rem; }
+  @media (max-width: 60rem) {
+    .links { display: none; }
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .steps li { grid-template-columns: 3rem minmax(0, 1fr); padding: 1.5rem; }
+    .number { font-size: 3rem; }
     .show { grid-column: 1 / -1; }
-    .hint { bottom: 0.8rem; font-size: 0.8125rem; }
+  }
+  @media (max-width: 40rem) {
+    section { padding-block: 4rem; }
+    .hero { padding-block: 8rem 3rem; }
+    .get { display: none; }
+    .top nav { padding-right: 0.75rem; }
+    .actions { flex-direction: column; align-items: center; }
+    .screens { margin-top: 3.5rem; }
+    .pc-screen { box-shadow: inset 0 0 0 0.4rem #000; padding: 0.5rem; border-radius: 0.9rem; }
+    .tablet { width: 38%; padding: 0.35rem; border-radius: 1rem; }
+    .hint { bottom: 0.7rem; font-size: 0.8125rem; }
+    .grid { grid-template-columns: minmax(0, 1fr); }
+    .wide { grid-column: auto; }
+    .card { padding: 1.5rem; }
+    .steps li { grid-template-columns: 1.75rem minmax(0, 1fr); gap: 1.25rem 0.75rem; }
+    .number { font-size: 2.25rem; }
+    .tall .list { margin-top: 2rem; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, ::before, ::after { animation: none !important; transition: none !important; }
   }
 </style>
 </head>
 <body>
 
-<header class="hero">
-  <div class="wrap">
-    <div class="top">
-      <span class="brand"><img src="icon.png" alt="">Dimenshare</span>
-      <button class="language" type="button"><span lang="th">English</span><span lang="en">ไทย</span></button>
-    </div>
-    <div class="pitch">
-      <div>
-        <h1><span lang="th">หน้าจอ iPad ขึ้นบนคอม</span><span lang="en">Your iPad's screen, on your PC</span></h1>
-        <p class="lead">
-          <span lang="th">โปรแกรมฟรีสำหรับ Windows รับภาพจาก iPad และ iPhone ผ่าน Wi-Fi ไม่ต้องลงแอปบน iPad</span>
-          <span lang="en">A free Windows program that receives the picture from an iPad or iPhone over Wi-Fi. Nothing to install on the iPad.</span>
-        </p>
-        <a class="download" href="https://github.com/dimenshade-official/dimenshare/releases/latest/download/Dimenshare-Setup.exe"><span lang="th">ดาวน์โหลดสำหรับ Windows</span><span lang="en">Download for Windows</span></a>
-        <p class="needs"><span lang="th">Windows 10 หรือ 11 แบบ 64 บิต ไฟล์ขนาดประมาณ 2 MB</span><span lang="en">64-bit Windows 10 or 11, about 2 MB</span></p>
-        <p class="elsewhere"><span lang="th">โปรแกรมนี้ลงบนคอม Windows เปิดหน้านี้บนคอมเครื่องนั้นเพื่อดาวน์โหลด</span><span lang="en">This program runs on a Windows PC. Open this page there to download it.</span></p>
-      </div>
-      <div class="screens">
-        <div class="pc">
-          <div class="pc-screen"><canvas id="pc" role="img" aria-label="PC"></canvas></div>
-          <div class="pc-stand"></div>
-        </div>
-        <div class="tablet">
-          <canvas id="tablet" role="img" aria-label="iPad"></canvas>
-          <p class="hint"><span lang="th">ลองวาดตรงนี้</span><span lang="en">Draw here</span></p>
-        </div>
-      </div>
-    </div>
-  </div>
-</header>
+<div class="sky" aria-hidden="true"><div class="stars"></div></div>
 
-<main>
-  <section class="steps wrap">
-    <h2><span lang="th">ติดตั้งและเชื่อมต่อใน 3 ขั้น</span><span lang="en">Install and connect in three steps</span></h2>
+<div class="top">
+  <nav>
+    <a class="brand" href="#top"><img src="icon.png" alt="">Dimenshare</a>
+    <div class="links">
+      <a href="#features"><span lang="th">ทำอะไรได้</span><span lang="en">Features</span></a>
+      <a href="#steps"><span lang="th">วิธีใช้</span><span lang="en">How to use it</span></a>
+      <a href="#help"><span lang="th">ติดปัญหา</span><span lang="en">Help</span></a>
+    </div>
+    <div class="tools">
+      <button class="language" type="button"><span lang="th">English</span><span lang="en">ไทย</span></button>
+      <a class="get" href="https://github.com/dimenshade-official/dimenshare/releases/latest/download/Dimenshare-Setup.exe"><span lang="th">ดาวน์โหลด</span><span lang="en">Download</span></a>
+    </div>
+  </nav>
+</div>
+
+<main id="top">
+  <header class="hero wrap">
+    <p class="badge rise" style="--n: 1"><i></i><span lang="th">ฟรี โอเพนซอร์ส ไม่มีโฆษณา</span><span lang="en">Free, open source, no ads</span></p>
+    <h1 class="rise" style="--n: 2"><span lang="th">หน้าจอ iPad ขึ้นบน<em>คอม<svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4q49 6 98 0"/></svg></em></span><span lang="en">Your iPad's screen, on your <em>PC<svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4q49 6 98 0"/></svg></em></span></h1>
+    <p class="lead rise" style="--n: 3">
+      <span lang="th">โปรแกรมสำหรับ Windows รับภาพจาก iPad และ iPhone ผ่าน Wi-Fi ไม่ต้องลงแอปบน iPad</span>
+      <span lang="en">A Windows program that receives the picture from an iPad or iPhone over Wi-Fi. Nothing to install on the iPad.</span>
+    </p>
+    <div class="actions rise" style="--n: 4">
+      <a class="download" href="https://github.com/dimenshade-official/dimenshare/releases/latest/download/Dimenshare-Setup.exe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/></svg><span lang="th">ดาวน์โหลดสำหรับ Windows</span><span lang="en">Download for Windows</span></a>
+      <a class="source" href="https://github.com/dimenshade-official/dimenshare"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5m8-10 5 5-5 5"/></svg><span lang="th">ดูซอร์สโค้ดบน GitHub</span><span lang="en">Source code on GitHub</span></a>
+    </div>
+    <p class="needs"><span lang="th">Windows 10 หรือ 11 แบบ 64 บิต ไฟล์ขนาดประมาณ 2 MB</span><span lang="en">64-bit Windows 10 or 11, about 2 MB</span></p>
+    <p class="elsewhere"><span lang="th">โปรแกรมนี้ลงบนคอม Windows เปิดหน้านี้บนคอมเครื่องนั้นเพื่อดาวน์โหลด</span><span lang="en">This program runs on a Windows PC. Open this page there to download it.</span></p>
+
+    <div class="screens">
+      <div class="pc">
+        <div class="pc-screen"><canvas id="pc" role="img" aria-label="PC"></canvas></div>
+        <div class="pc-stand"></div>
+      </div>
+      <div class="tablet">
+        <canvas id="tablet" role="img" aria-label="iPad"></canvas>
+        <p class="hint"><span lang="th">ลองวาดตรงนี้</span><span lang="en">Draw here</span></p>
+      </div>
+    </div>
+  </header>
+
+  <section class="wrap" id="features">
+    <h2><span lang="th">เปิดโปรแกรม แล้ว<b>ฉายได้เลย</b></span><span lang="en">Open it, and <b>start mirroring</b></span></h2>
+    <div class="grid">
+      <div class="card wide tall">
+        <svg class="sign" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-1M12 15l5 6H7z"/></svg>
+        <h3><span lang="th">ใช้ปุ่มที่ iPad มีอยู่แล้ว</span><span lang="en">Uses a button your iPad already has</span></h3>
+        <p><span lang="th">แตะการสะท้อนหน้าจอ แล้วเลือกชื่อคอม ไม่ต้องลงแอป ไม่ต้องสมัครบัญชี ไม่ต้องเสียบสาย</span><span lang="en">Tap Screen Mirroring and choose your PC. No app, no account, no cable.</span></p>
+        <div class="list" aria-hidden="true">
+          <p><span lang="th">การสะท้อนหน้าจอ</span><span lang="en">Screen Mirroring</span></p>
+          <div><svg viewBox="0 0 34 28"><rect x="2" y="2" width="30" height="19" rx="4"/><path d="M11 26h12"/></svg>Dimenshare</div>
+        </div>
+      </div>
+      <div class="card wide">
+        <h3><span lang="th">ปุ่มอยู่บนภาพ</span><span lang="en">Buttons over the picture</span></h3>
+        <p><span lang="th">เลื่อนเมาส์บนภาพ แล้วเลือกปักหมุดไว้เหนือหน้าต่างอื่น ย่อ เต็มจอ หรือหยุดฉาย</span><span lang="en">Move the mouse over it to keep it above other windows, minimise it, fill the screen, or stop.</span></p>
+        <div class="bar" aria-hidden="true">
+          <span><svg viewBox="0 0 24 24"><path d="M12 16v6M7 3h10l-1.5 7L19 14v2H5v-2l3.5-4z"/></svg><svg viewBox="0 0 24 24"><path d="M4 12h16"/></svg><svg viewBox="0 0 24 24"><path d="M14 4h6v6M10 20H4v-6M20 4 4 20"/></svg></span>
+          <span><i></i><span lang="th">หยุดฉาย</span><span lang="en">Stop</span></span>
+        </div>
+      </div>
+      <div class="card">
+        <svg class="sign" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7M21 3v5h-5"/></svg>
+        <h3><span lang="th">หมุนตาม iPad</span><span lang="en">Turns with the iPad</span></h3>
+        <p><span lang="th">หมุน iPad เป็นแนวตั้งหรือแนวนอน หน้าต่างบนคอมปรับรูปร่างตาม</span><span lang="en">Hold it upright or sideways, and the window on the PC changes its shape too.</span></p>
+      </div>
+      <div class="card">
+        <svg class="sign" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
+        <h3><span lang="th">ใช้แรงการ์ดจอ</span><span lang="en">Runs on the graphics card</span></h3>
+        <p><span lang="th">ถอดรหัสและวาดภาพบนการ์ดจอ เพื่อให้ภาพหน่วงน้อยที่สุด</span><span lang="en">It decodes and draws the picture there, to keep the delay as short as possible.</span></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="banner">
+    <div class="wrap">
+      <h2><span lang="th">ภาพอยู่ในบ้านคุณ ไม่ออกอินเทอร์เน็ต</span><span lang="en">Your picture stays at home, off the internet</span></h2>
+      <p><span lang="th">iPad ส่งภาพถึงคอมโดยตรงผ่านเราเตอร์ของคุณ และเข้ารหัสตลอดทาง</span><span lang="en">The iPad sends it straight to the PC through your own router, encrypted all the way.</span></p>
+    </div>
+  </section>
+
+  <section class="steps wrap" id="steps">
+    <h2><span lang="th">ติดตั้งและเชื่อมต่อใน <b>3 ขั้น</b></span><span lang="en">Install and connect in <b>three steps</b></span></h2>
     <ol>
       <li>
         <span class="number" aria-hidden="true">1</span>
@@ -180,40 +325,49 @@
         </div>
         <div class="show list" aria-hidden="true">
           <p><span lang="th">การสะท้อนหน้าจอ</span><span lang="en">Screen Mirroring</span></p>
-          <div><svg viewBox="0 0 34 28" fill="none" stroke="#12202B" stroke-width="3" stroke-linecap="round"><rect x="2" y="2" width="30" height="19" rx="4"/><path d="M11 26h12"/></svg>Dimenshare</div>
+          <div><svg viewBox="0 0 34 28"><rect x="2" y="2" width="30" height="19" rx="4"/><path d="M11 26h12"/></svg>Dimenshare</div>
         </div>
       </li>
     </ol>
   </section>
 
-  <section class="help wrap">
+  <section class="help wrap" id="help">
     <h2><span lang="th">ถ้าติดปัญหา</span><span lang="en">If something does not work</span></h2>
     <div class="help-items">
       <details>
-        <summary><span lang="th">ไม่เห็นชื่อ Dimenshare บน iPad</span><span lang="en">Dimenshare is not in the iPad's list</span></summary>
+        <summary><span lang="th">ไม่เห็นชื่อ Dimenshare บน iPad</span><span lang="en">Dimenshare is not in the iPad's list</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></summary>
         <p><span lang="th">กดปุ่ม “ไม่เห็นชื่อนี้บน iPad?” ในโปรแกรม แล้วเทียบที่อยู่ IP ของ iPad กับที่โปรแกรมบอก ถ้าขึ้นต้นไม่ตรงกัน แปลว่าต่อคนละเครือข่าย Wi-Fi สำหรับแขกและ Wi-Fi ในโรงแรมหรือที่ทำงานมักไม่ให้อุปกรณ์มองเห็นกัน ถ้าใช้ VPN ให้ปิดก่อน แล้วปิดและเปิด Dimenshare ใหม่</span><span lang="en">Click “Name not on the iPad?” in the program, and compare the iPad's IP address with what it shows. If they begin differently, the two are on different networks. Guest networks, and those in hotels and offices, often keep devices from seeing each other. Turn off any VPN, then close Dimenshare and start it again.</span></p>
       </details>
       <details>
-        <summary><span lang="th">มีภาพแต่ไม่มีเสียง</span><span lang="en">There is a picture but no sound</span></summary>
+        <summary><span lang="th">มีภาพแต่ไม่มีเสียง</span><span lang="en">There is a picture but no sound</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></summary>
         <p><span lang="th">รุ่นนี้รับเฉพาะภาพ ยังไม่รองรับเสียง</span><span lang="en">This version receives the picture only. Sound is not supported yet.</span></p>
       </details>
       <details>
-        <summary><span lang="th">เปิดหนังแล้วจอดำ</span><span lang="en">Films stay black</span></summary>
+        <summary><span lang="th">เปิดหนังแล้วจอดำ</span><span lang="en">Films stay black</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></summary>
         <p><span lang="th">แอปดูหนังบางแอปไม่อนุญาตให้ฉายภาพไปจออื่น โปรแกรมนี้แก้ให้ไม่ได้</span><span lang="en">Some film apps do not allow their picture to be shown elsewhere. This program cannot change that.</span></p>
       </details>
       <details>
-        <summary><span lang="th">จะหยุดฉาย หรือลบโปรแกรม</span><span lang="en">How to stop mirroring, or remove the program</span></summary>
+        <summary><span lang="th">จะหยุดฉาย หรือลบโปรแกรม</span><span lang="en">How to stop mirroring, or remove the program</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></summary>
         <p><span lang="th">หยุดฉาย: เลื่อนเมาส์บนภาพแล้วกดหยุดฉาย หรือเปิดการสะท้อนหน้าจอบน iPad อีกครั้งแล้วแตะหยุดสะท้อนหน้าจอ ลบโปรแกรม: ไปที่การตั้งค่าของ Windows เลือกแอป แล้วถอนการติดตั้ง Dimenshare</span><span lang="en">To stop, move the mouse over the picture and click Stop, or open Screen Mirroring on the iPad again and tap Stop Mirroring. To remove the program, open Settings in Windows, choose Apps, and uninstall Dimenshare.</span></p>
       </details>
     </div>
   </section>
+
+  <section class="last wrap">
+    <h2><span lang="th">พร้อม<b>ฉาย</b>หรือยัง</span><span lang="en">Ready to <b>mirror?</b></span></h2>
+    <a class="download" href="https://github.com/dimenshade-official/dimenshare/releases/latest/download/Dimenshare-Setup.exe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/></svg><span lang="th">ดาวน์โหลดสำหรับ Windows</span><span lang="en">Download for Windows</span></a>
+  </section>
 </main>
 
 <footer>
-  <div class="wrap">
-    <p><span lang="th">Dimenshare เป็นซอฟต์แวร์เสรี ใช้สัญญาอนุญาต GPL-3.0</span><span lang="en">Dimenshare is free software under the GPL-3.0 licence.</span> <a href="https://github.com/dimenshade-official/dimenshare"><span lang="th">ดูซอร์สโค้ดบน GitHub</span><span lang="en">Source code on GitHub</span></a></p>
-    <p><span lang="th">โครงการอิสระ ไม่เกี่ยวข้องกับ Apple ส่วน AirPlay, iPad และ iPhone เป็นเครื่องหมายการค้าของ Apple Inc.</span><span lang="en">An independent project, not connected with Apple. AirPlay, iPad and iPhone are trademarks of Apple Inc.</span></p>
+  <div class="foot wrap">
+    <p><span lang="th">Dimenshare เป็นซอฟต์แวร์เสรี ใช้สัญญาอนุญาต GPL-3.0 เป็นโครงการอิสระ ไม่เกี่ยวข้องกับ Apple ส่วน AirPlay, iPad และ iPhone เป็นเครื่องหมายการค้าของ Apple Inc.</span><span lang="en">Dimenshare is free software under the GPL-3.0 licence. An independent project, not connected with Apple. AirPlay, iPad and iPhone are trademarks of Apple Inc.</span></p>
+    <div>
+      <a href="https://github.com/dimenshade-official/dimenshare"><span lang="th">ซอร์สโค้ด</span><span lang="en">Source code</span></a>
+      <a href="https://github.com/dimenshade-official/dimenshare/issues"><span lang="th">แจ้งปัญหา</span><span lang="en">Report a problem</span></a>
+    </div>
   </div>
+  <div class="giant" aria-hidden="true">DIMENSHARE</div>
 </footer>
 
 <script>
@@ -238,7 +392,7 @@
   // Every stroke is kept in fractions of the screen and drawn on both canvases.
   const tablet = document.getElementById("tablet");
   const screens = [tablet, document.getElementById("pc")];
-  const colours = ["#12202B", "#5BD6A2", "#FFB938"];
+  const colours = ["#FAFAFA", "#EF233C", "#FBBF24"];
   const strokes = [];
 
   function draw() {
@@ -292,12 +446,18 @@
     draw();
     requestAnimationFrame((later) => show(later, began));
   }
+  draw();
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
     for (const step of steps) step();
     draw();
   } else {
-    draw();
-    setTimeout(() => requestAnimationFrame(show), 500);
+    // The screens may be below what is visible at first, so wait until they are seen.
+    const seen = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      seen.disconnect();
+      setTimeout(() => requestAnimationFrame((now) => show(now)), 300);
+    }, { threshold: 0.6 });
+    seen.observe(tablet);
   }
 
   const place = (event) => {

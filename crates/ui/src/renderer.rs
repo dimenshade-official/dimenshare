@@ -42,9 +42,7 @@ use windows::core::{Interface, Result};
 
 use crate::controls::{self, Controls};
 use crate::home::{Frame, Language};
-use crate::pen::Pen;
-
-const BLACK: u32 = 0x000000;
+use crate::pen::{BLACK, Pen};
 
 /// Where to draw: a window on the main thread. May be sent to another thread.
 #[derive(Debug, Clone, Copy)]

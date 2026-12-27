@@ -4,7 +4,7 @@
 use windows::core::Result;
 
 use crate::home::Language;
-use crate::pen::{Align, INK, Icon, LIFTED, MINT, Pen, RED, Rect, Style, TEXT};
+use crate::pen::{Align, BLACK, DEEP_RED, Icon, LIFTED, Pen, RED, Rect, Style, TEXT, WHITE};
 
 /// Something to click.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -82,13 +82,18 @@ impl Controls {
     /// Draws them into a window of this width.
     pub(crate) fn draw(&self, pen: Pen, width: f32) -> Result<()> {
         let pen = pen.faded(self.opacity);
-        let plate = pen.faded(0.9);
+        // Dark glass with a thin bright edge, to stand out from any picture.
+        let plate = |area: Rect, round: f32| {
+            pen.faded(0.82).fill(area, round, BLACK)?;
+            pen.faded(0.22).outline(area, round, WHITE, 1.0)
+        };
+        const ROUND: f32 = HEIGHT / 2.0;
         let buttons = buttons(width);
         let first = buttons[0].1;
 
         let small = Rect(first.0, first.1, buttons[2].1.2, first.3);
-        plate.fill(small, 12.0, INK)?;
-        plate.fill(buttons[3].1, 12.0, INK)?;
+        plate(small, ROUND)?;
+        plate(buttons[3].1, ROUND)?;
         for (control, area) in buttons {
             let hover = self.hover == Some(control);
             let icon = match control {
@@ -99,32 +104,31 @@ impl Controls {
                 Control::FullScreen => Icon::FullScreen,
                 Control::Stop => {
                     if hover {
-                        pen.fill(area, 12.0, RED)?;
+                        pen.fill(area, ROUND, DEEP_RED)?;
                     }
-                    let (sign, text) = if hover { (INK, INK) } else { (RED, TEXT) };
-                    let square = Rect::around((area.0 + 24.0, area.middle().1), 13.0);
-                    pen.fill(square, 3.0, sign)?;
+                    let square = Rect::around((area.0 + 25.0, area.middle().1), 12.0);
+                    pen.fill(square, 3.0, if hover { WHITE } else { RED })?;
                     let label = Rect(area.0 + 40.0, area.1, area.2 - 6.0, area.3);
-                    let style = Style(15.0, 600, text);
+                    let style = Style(15.0, 600, TEXT);
                     pen.text(label, self.describe(control), style, Align::Left)?;
                     continue;
                 }
             };
             let active = control == Control::Pin && self.pinned;
             if active || hover {
-                let back = if active { MINT } else { LIFTED };
-                pen.fill(area.grown(-4.0), 9.0, back)?;
+                let back = if active { DEEP_RED } else { LIFTED };
+                pen.fill(area.grown(-4.0), ROUND - 4.0, back)?;
             }
-            pen.icon(area, icon, 16.0, if active { INK } else { TEXT })?;
+            pen.icon(area, icon, 16.0, TEXT)?;
         }
 
         // The device's name, if there is room for a useful part of it.
         let room = first.0 - 10.0 - MARGIN;
         if room > 120.0 {
-            let needed = pen.width(&self.device, 15.0, 600)? + 32.0;
+            let needed = pen.width(&self.device, 15.0, 600)? + 38.0;
             let tag = Rect(MARGIN, first.1, MARGIN + needed.min(room), first.3);
-            plate.fill(tag, 12.0, INK)?;
-            let label = Rect(tag.0 + 15.0, tag.1, tag.2 - 15.0, tag.3);
+            plate(tag, ROUND)?;
+            let label = Rect(tag.0 + 18.0, tag.1, tag.2 - 18.0, tag.3);
             pen.text(label, &self.device, Style(15.0, 600, TEXT), Align::Left)?;
         }
 
@@ -136,9 +140,9 @@ impl Controls {
             let needed = pen.width(text, 14.0, 400)? + 24.0;
             let left = (area.middle().0 - needed / 2.0)
                 .min(width - MARGIN - needed)
-                .max(0.0);
+                .max(6.0);
             let tip = Rect(left, area.3 + 8.0, left + needed, area.3 + 40.0);
-            plate.fill(tip, 8.0, INK)?;
+            plate(tip, 16.0)?;
             pen.text(tip, text, Style(14.0, 400, TEXT), Align::Centre)?;
         }
         Ok(())
