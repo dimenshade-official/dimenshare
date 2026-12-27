@@ -1,48 +1,49 @@
 //! Plays the iPad's part over real sockets, from the first `/info` to the last
-//! picture. Only FairPlay is replaced by a stand-in, because Dimenshare has none.
+//! picture. It cannot wrap a key for FairPlay, so it sends a random one and unwraps
+//! that itself. Whether playfair does the same as an iPad, only an iPad can tell.
 //!
 //! The video is a real H.264 file. What comes out has to equal it byte for byte.
 
 use std::net::Ipv4Addr;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use aes::Aes128;
 use ctr::cipher::{KeyIvInit, StreamCipher};
-use dimenshare_crypto::{FairPlay, FairPlayError, Identity, NoFairPlay};
+use dimenshare_crypto::{FairPlay, Identity};
 use dimenshare_rtsp_server::mirror::VideoEvent;
-use dimenshare_rtsp_server::{ControlServer, FairPlayFactory, Profile};
+use dimenshare_rtsp_server::{ControlServer, Profile};
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use plist::{Dictionary, Value};
 use sha2::{Digest, Sha512};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpStream, UdpSocket};
-use tokio::sync::mpsc;
+use tokio::sync::{Notify, mpsc};
 use tokio::time::timeout;
 use x25519_dalek::{X25519_BASEPOINT_BYTES, x25519};
 
 const CLIP: &[u8] = include_bytes!("fixtures/clip.h264");
-const FAIRPLAY_KEY: [u8; 16] = [0x42; 16];
+const WRAPPED_KEY: [u8; 72] = [0xEE; 72];
 /// Large enough that a property list stores it as a negative number.
 const STREAM_ID: u64 = 0xF234_5678_9ABC_DEF0;
 const PATIENCE: Duration = Duration::from_secs(5);
 
-/// Has the message sizes of the real thing, but none of its secrets.
-struct StandIn;
-
-impl FairPlay for StandIn {
-    fn respond(&mut self, message: &[u8]) -> Result<Vec<u8>, FairPlayError> {
-        Ok(vec![0; if message.len() == 16 { 142 } else { 32 }])
-    }
-
-    fn unwrap_key(&mut self, wrapped: &[u8; 72]) -> Result<[u8; 16], FairPlayError> {
-        assert_eq!(wrapped, &[0xEE; 72]);
-        Ok(FAIRPLAY_KEY)
-    }
+/// The iPad's two `/fp-setup` messages.
+fn fairplay_messages() -> [Vec<u8>; 2] {
+    let mut key_message = b"FPLY\x03\x01\x03\x00\x00\x00\x00\x98\x02".to_vec();
+    key_message.extend(13..164);
+    [
+        b"FPLY\x03\x01\x01\x00\x00\x00\x00\x04\x02\x00\x02\xBB".to_vec(),
+        key_message,
+    ]
 }
 
-async fn start(fairplay: FairPlayFactory) -> (u16, mpsc::Receiver<VideoEvent>) {
+async fn start() -> (u16, mpsc::Receiver<VideoEvent>) {
+    let (port, events, _) = start_with_hang_up().await;
+    (port, events)
+}
+
+async fn start_with_hang_up() -> (u16, mpsc::Receiver<VideoEvent>, Arc<Notify>) {
     let folder = tempfile::tempdir().unwrap();
     let identity = Identity::load_or_create(&folder.path().join("identity.toml")).unwrap();
     let profile = Profile {
@@ -61,8 +62,9 @@ async fn start(fairplay: FairPlayFactory) -> (u16, mpsc::Receiver<VideoEvent>) {
     let server = ControlServer::bind(0).await.unwrap();
     let port = server.local_addr().unwrap().port();
     let (video, events) = mpsc::channel(4);
-    tokio::spawn(server.run(profile, identity, fairplay, video));
-    (port, events)
+    let hang_up = Arc::new(Notify::new());
+    tokio::spawn(server.run(profile, identity, video, Arc::clone(&hang_up)));
+    (port, events, hang_up)
 }
 
 /// A minimal AirPlay sender.
@@ -149,9 +151,7 @@ impl Ipad {
 
     async fn fairplay(&mut self) -> [u16; 2] {
         let mut statuses = [0; 2];
-        for (status, length) in statuses.iter_mut().zip([16, 164]) {
-            let mut message = vec![0; length];
-            message[..4].copy_from_slice(b"FPLY");
+        for (status, message) in statuses.iter_mut().zip(fairplay_messages()) {
             *status = self.send("POST", "/fp-setup", &message).await.0;
         }
         statuses
@@ -159,7 +159,7 @@ impl Ipad {
 
     async fn set_up(&mut self, timing_port: u16) -> (u16, Dictionary) {
         let request = dictionary([
-            ("ekey", Value::Data(vec![0xEE; 72])),
+            ("ekey", Value::Data(WRAPPED_KEY.to_vec())),
             ("eiv", Value::Data(vec![0; 16])),
             ("timingPort", timing_port.into()),
             ("name", "Test iPad".into()),
@@ -268,7 +268,7 @@ async fn next(events: &mut mpsc::Receiver<VideoEvent>) -> VideoEvent {
 
 #[tokio::test]
 async fn a_whole_mirroring_session() {
-    let (port, mut events) = start(Box::new(|| Box::new(StandIn))).await;
+    let (port, mut events) = start().await;
     let mut ipad = Ipad::connect(port).await;
 
     let question = dictionary([("qualifier", Value::Array(vec!["txtAirPlay".into()]))]);
@@ -311,7 +311,17 @@ async fn a_whole_mirroring_session() {
     assert!(port_of(1, "dataPort") > 0 && port_of(1, "controlPort") > 0);
     assert_eq!(ipad.send("RECORD", "rtsp://x/1", b"").await.0, 200);
 
-    let session_key = hash(&[&FAIRPLAY_KEY, &shared]);
+    assert_eq!(
+        next(&mut events).await,
+        VideoEvent::Connected {
+            device: "Test iPad".into()
+        }
+    );
+
+    let mut fairplay = FairPlay::default();
+    fairplay.respond(&fairplay_messages()[1]).unwrap();
+    let fairplay_key = fairplay.unwrap_key(&WRAPPED_KEY).unwrap();
+    let session_key = hash(&[&fairplay_key, &shared]);
     let (bytes, pictures) = encode_clip(cipher(
         &format!("AirPlayStreamKey{STREAM_ID}"),
         &format!("AirPlayStreamIV{STREAM_ID}"),
@@ -359,7 +369,7 @@ async fn a_whole_mirroring_session() {
 
 #[tokio::test]
 async fn requests_out_of_order_are_refused() {
-    let (port, _events) = start(Box::new(|| Box::new(StandIn))).await;
+    let (port, _events) = start().await;
     let mut ipad = Ipad::connect(port).await;
 
     assert_eq!(ipad.fairplay().await, [455, 455]);
@@ -372,15 +382,19 @@ async fn requests_out_of_order_are_refused() {
 
     // The connection survives all of that.
     ipad.pair().await;
+    assert_eq!(ipad.set_up(9).await.0, 455, "the key needs FairPlay first");
+    assert_eq!(ipad.fairplay().await, [200, 200]);
     assert_eq!(ipad.set_up(9).await.0, 200);
 }
 
 #[tokio::test]
 async fn one_device_at_a_time() {
-    let (port, _events) = start(Box::new(|| Box::new(StandIn))).await;
+    let (port, _events) = start().await;
     let (mut first, mut second) = (Ipad::connect(port).await, Ipad::connect(port).await);
-    first.pair().await;
-    second.pair().await;
+    for ipad in [&mut first, &mut second] {
+        ipad.pair().await;
+        ipad.fairplay().await;
+    }
     assert_eq!(first.set_up(9).await.0, 200);
     assert_eq!(second.set_up(9).await.0, 409);
 
@@ -397,18 +411,22 @@ async fn one_device_at_a_time() {
     assert_eq!(status, 200);
 }
 
-/// What today's build does: everything up to FairPlay works, then it says no.
 #[tokio::test]
-async fn without_fairplay_the_handshake_stops_there() {
-    let calls = Arc::new(AtomicUsize::new(0));
-    let counter = Arc::clone(&calls);
-    let (port, _events) = start(Box::new(move || {
-        counter.fetch_add(1, Ordering::Relaxed);
-        Box::new(NoFairPlay)
-    }))
-    .await;
-    let mut ipad = Ipad::connect(port).await;
-    ipad.pair().await;
-    assert_eq!(ipad.fairplay().await, [501, 501]);
-    assert_eq!(calls.load(Ordering::Relaxed), 1);
+async fn hanging_up_ends_the_session_and_lets_the_device_come_back() {
+    let (port, mut events, hang_up) = start_with_hang_up().await;
+    for _ in 0..2 {
+        let mut ipad = Ipad::connect(port).await;
+        ipad.pair().await;
+        ipad.fairplay().await;
+        assert_eq!(ipad.set_up(9).await.0, 200);
+        assert!(matches!(
+            next(&mut events).await,
+            VideoEvent::Connected { .. }
+        ));
+
+        hang_up.notify_one();
+        let read = timeout(PATIENCE, ipad.stream.read_u8()).await;
+        assert!(read.expect("still connected").is_err());
+        assert!(matches!(next(&mut events).await, VideoEvent::Ended));
+    }
 }

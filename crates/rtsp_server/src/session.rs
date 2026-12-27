@@ -18,7 +18,7 @@ use std::sync::Arc;
 use dimenshare_crypto::{FairPlay, FairPlayError, PairVerify, SessionKey};
 use plist::{Dictionary, Value};
 use tokio::net::{TcpListener, UdpSocket};
-use tokio::sync::{OwnedSemaphorePermit, mpsc};
+use tokio::sync::OwnedSemaphorePermit;
 use tokio::task::JoinSet;
 
 use crate::message::{Protocol, Request, Response};
@@ -60,11 +60,11 @@ enum Refusal {
 impl Refusal {
     fn status(&self) -> u16 {
         match self {
-            Self::Malformed(_) => 400,
-            Self::Pairing(_) | Self::FairPlay(FairPlayError::Rejected) => 403,
+            Self::Malformed(_) | Self::FairPlay(FairPlayError::Malformed) => 400,
+            Self::Pairing(_) => 403,
             Self::Busy => 409,
-            Self::WrongState => 455,
-            Self::Unknown | Self::FairPlay(FairPlayError::Unavailable) => 501,
+            Self::WrongState | Self::FairPlay(FairPlayError::NoHandshake) => 455,
+            Self::Unknown | Self::FairPlay(FairPlayError::Version(_)) => 501,
             Self::Io(_) | Self::Plist(_) => 500,
         }
     }
@@ -92,17 +92,16 @@ struct Streams {
 pub(crate) struct Session {
     context: Arc<Context>,
     client: SocketAddr,
-    fairplay: Box<dyn FairPlay>,
+    fairplay: FairPlay,
     state: State,
 }
 
 impl Session {
     pub fn new(context: Arc<Context>, client: SocketAddr) -> Self {
-        let fairplay = (context.fairplay)();
         Self {
             context,
             client,
-            fairplay,
+            fairplay: FairPlay::default(),
             state: State::New,
         }
     }
@@ -134,7 +133,7 @@ impl Session {
             ("POST", "/fp-setup") => self.fairplay_setup(request),
             ("SETUP", _) => self.setup(request).await,
             ("RECORD", _) => self.record(),
-            ("TEARDOWN", _) => self.teardown(request),
+            ("TEARDOWN", _) => self.teardown(request).await,
             ("GET_PARAMETER", _) => Ok(get_parameter(request)),
             ("OPTIONS", _) => Ok(Response::new(200).header(
                 "Public",
@@ -207,9 +206,6 @@ impl Session {
         if !matches!(self.state, State::Paired { .. }) {
             return Err(Refusal::WrongState);
         }
-        if !matches!(request.body.len(), 16 | 164) || !request.body.starts_with(b"FPLY") {
-            return Err(Refusal::Malformed("not a FairPlay message"));
-        }
         let reply = self.fairplay.respond(&request.body)?;
         Ok(Response::with_body(BYTES, reply))
     }
@@ -267,8 +263,10 @@ impl Session {
             SocketAddr::new(self.client.ip(), timing_port),
         ));
 
-        let name = body.get("name").and_then(Value::as_string).unwrap_or("?");
-        tracing::info!(client = %self.client, ?name, "session set up");
+        let device = body.get("name").and_then(Value::as_string);
+        let device = device.unwrap_or("iPad").to_owned();
+        tracing::info!(client = %self.client, ?device, "session set up");
+        self.report(VideoEvent::Connected { device }).await;
         self.state = State::Ready(Streams {
             shared_secret,
             key,
@@ -334,7 +332,7 @@ impl Session {
     }
 
     /// Ends the listed streams, or the whole session if none are listed.
-    fn teardown(&mut self, request: &Request) -> Result<Response, Refusal> {
+    async fn teardown(&mut self, request: &Request) -> Result<Response, Refusal> {
         let State::Ready(streams) = &mut self.state else {
             return Err(Refusal::WrongState);
         };
@@ -347,37 +345,36 @@ impl Session {
             for stream in list {
                 let kind = stream.as_dictionary().and_then(|s| s.get("type"));
                 match kind.and_then(number) {
-                    Some(MIRRORING) => end_video(&mut streams.video, &self.context.video),
+                    Some(MIRRORING) => {
+                        streams.video = JoinSet::new();
+                        let _ = self.context.video.send(VideoEvent::Ended).await;
+                    }
                     Some(AUDIO) => streams.audio = JoinSet::new(),
                     _ => {}
                 }
             }
         } else {
-            end_video(&mut streams.video, &self.context.video);
             let shared_secret = streams.shared_secret;
             self.state = State::Paired { shared_secret };
+            self.report(VideoEvent::Ended).await;
             tracing::info!(client = %self.client, "session ended");
         }
         Ok(Response::new(200))
+    }
+
+    /// Tells whoever shows the pictures. It does not matter if nobody listens.
+    async fn report(&self, event: VideoEvent) {
+        let _ = self.context.video.send(event).await;
     }
 }
 
 /// The iPad may vanish without `TEARDOWN`, for example when it leaves the Wi-Fi.
 impl Drop for Session {
     fn drop(&mut self) {
-        if let State::Ready(streams) = &mut self.state {
-            end_video(&mut streams.video, &self.context.video);
+        if matches!(self.state, State::Ready(_)) {
+            let events = self.context.video.clone();
+            tokio::spawn(async move { events.send(VideoEvent::Ended).await });
         }
-    }
-}
-
-/// Stops the stream's task and says so, because a stopped task cannot.
-fn end_video(video: &mut JoinSet<()>, events: &mpsc::Sender<VideoEvent>) {
-    while video.try_join_next().is_some() {} // These have already said so.
-    if !video.is_empty() {
-        *video = JoinSet::new();
-        let events = events.clone();
-        tokio::spawn(async move { events.send(VideoEvent::Ended).await });
     }
 }
 

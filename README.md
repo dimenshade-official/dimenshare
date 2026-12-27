@@ -1,13 +1,30 @@
 # Dimenshare
 
-An open-source AirPlay screen mirroring receiver for Windows, written in Rust.
+Shows the screen of an iPad or iPhone on a Windows PC. An open-source AirPlay screen
+mirroring receiver, written in Rust. Nothing to install on the iPad.
 
-**Status: in development. It does not mirror yet.** A real iPad lists
-Dimenshare under Screen Mirroring. Pairing, session setup, decryption and unpacking
-the video work in tests with a simulated iPad. A real device cannot get past
-[FairPlay](#fairplay), which comes right after pairing and is not included.
+**Download: [dimenshare.dimenshade.com](https://dimenshare.dimenshade.com)**
 
-## Run it
+![The home screen: an iPad with numbers where to tap, next to three steps](docs/app-en.png)
+
+**Status: early.** The picture works with a real iPad. There is no sound so far.
+
+## Use it
+
+1. Install it with `Dimenshare-Setup.exe` and start it. The window tells you when it is
+   ready.
+2. Connect the iPad to the same network, open Control Center, and tap Screen Mirroring.
+3. Tap Dimenshare.
+
+While mirroring, move the mouse over the picture for buttons: keep above other windows,
+minimise, full screen, stop. Drag the picture to move it, and its edges to resize it.
+Double-click or F11 also switch to full screen, and Esc leaves it. The window is in Thai
+or English; the button at the top right switches.
+
+It needs 64-bit Windows 10 or 11 and a graphics card that decodes H.264, which nearly all
+do. "N" editions of Windows also need Microsoft's Media Feature Pack.
+
+## Build it
 
 You need [Rust](https://rustup.rs) with the MSVC toolchain, and the Visual Studio
 Build Tools with the C++ compiler and a Windows SDK.
@@ -16,20 +33,29 @@ Build Tools with the C++ compiler and a Windows SDK.
 cargo run
 ```
 
-If Windows Firewall asks, allow access for the network type you are on. Then, on
-an iPad connected to the same network, open Control Center and tap Screen
-Mirroring. Press Ctrl+C to stop; the entry then disappears from the iPad.
+If Windows Firewall asks, allow access for the network type you are on.
 
 | Option | Meaning |
 | --- | --- |
-| `--name "Living room"` | Name shown on the iPad, up to 50 bytes of UTF-8 (about 16 Thai characters) |
+| `--name "Living room"` | Name shown on the iPad, up to 50 bytes of UTF-8 (about 16 Thai characters). Otherwise the one set in the window |
 | `--port 7000` | Control port |
 | `--interface "Wi-Fi"` | Advertise on one adapter only, by name or IPv4 address |
-| `--data-dir FOLDER` | Where the receiver's identity is stored |
+| `--data-dir FOLDER` | Where identity, settings and log are stored. Otherwise `%APPDATA%\Dimenshare\data` |
+| `--play FILE` | Play a raw H.264 file instead of receiving, to test the video part |
 
-Set `RUST_LOG=debug` for more detail.
+The log is `dimenshare.log` in that folder. Set `RUST_LOG=debug` for more detail.
+
+The installer needs [NSIS](https://nsis.sourceforge.io) (`winget install NSIS.NSIS`).
+This writes `dist\Dimenshare-Setup.exe`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File installer\build.ps1
+```
 
 ## If the iPad does not list it
+
+The button "Name not on the iPad?" in the window explains the usual causes, and shows how
+the iPad's IP address has to begin. To look closer:
 
 1. **Check what the network sees.** While Dimenshare runs, use a second terminal:
 
@@ -51,22 +77,20 @@ Set `RUST_LOG=debug` for more detail.
 
 ```text
 crates/
-  app/          the dimenshare program: options, logging, start and stop
-  mdns/         Phase 1  discovery: services, TXT records, feature flags
-  rtsp_server/  Phase 2  control connection, session state, mirroring stream
-  crypto/       Phase 2  identity, pairing, stream keys, FairPlay interface
-  decoder/      Phase 3  H.264 and AAC-ELD decoding (empty)
-  ui/           Phase 4  native window and sound (empty)
+  app/          the program: options, settings, log, threads
+  mdns/         discovery: services, TXT records, feature flags
+  rtsp_server/  control connection, session state, mirroring stream
+  crypto/       identity, pairing, FairPlay, stream keys
+  decoder/      H.264 decoding on the graphics card
+  ui/           window, home screen, buttons over the picture, drawing
+installer/      NSIS script and the script that builds it
+docs/           download page, served by GitHub Pages
 ```
-
-`app` connects the others. Among themselves, only `rtsp_server` depends on another
-crate, `crypto`.
 
 ```text
 iPad --mDNS query, UDP 5353--> mdns         "Dimenshare is at 192.168.x.x:7000"
 iPad --RTSP/HTTP, TCP 7000---> rtsp_server  --handshakes--> crypto
 iPad --encrypted H.264, TCP--> rtsp_server  --> crypto --> decoder --> ui
-iPad --encrypted AAC, UDP----> rtsp_server  --> crypto --> decoder --> speakers
 ```
 
 The TXT records are explained line by line in
@@ -84,45 +108,51 @@ packet format of the video stream in
 | Discovery | `mdns-sd` | Pure Rust; needs no Bonjour installation; follows IP changes |
 | Networking | `tokio` | Standard async runtime |
 | Pairing | `ed25519-dalek`, `x25519-dalek`, `aes`, `ctr` | RustCrypto and dalek; pure Rust |
-| Video (planned) | `windows` | Media Foundation and Direct3D 11, both part of Windows |
-| Window (planned) | `winit` | Native Win32 window |
-| Sound (planned) | `ffmpeg-next`, `cpal` | AAC-ELD, which Media Foundation cannot decode; WASAPI output |
+| Video, drawing | `windows` | Media Foundation, Direct3D 11 and Direct2D, all part of Windows |
+| Window | `winit` | Native Win32 window |
 
-## Planned video path
+## Video path
 
 ```text
 VideoEvent::Picture (Annex B)
-  -> Media Foundation H.264 decoder, low-latency mode, on the GPU
-  -> NV12 texture, which never leaves the GPU
+  -> Media Foundation H.264 decoder, low-latency mode, on the graphics card
+  -> NV12 texture, which never leaves the graphics card
   -> Direct3D 11 video processor (colour conversion and scaling)
   -> flip-model swap chain in a borderless window
 ```
 
-Three things keep the delay low: the decoder must not hold pictures back, the
+Three things keep the delay low: the decoder returns every picture at once, the
 picture is never copied to main memory, and the window shows the newest decoded
 picture and skips older ones. Pictures are skipped only *after* decoding, because
 H.264 pictures build on each other.
 
+From the arrival of a 1440x1080 picture until it is ready for the monitor takes 1 ms
+(median) on an RTX 3080 Ti, including the graphics card's work. The iPad's encoder, the
+network and the monitor add to that. To measure your own PC with an H.264 file:
+
+```powershell
+$env:DIMENSHARE_CLIP = "clip.h264"; cargo test --release -p dimenshare-ui --lib -- --ignored --nocapture measure
+```
+
 ## Roadmap
 
 1. **Discovery** (done): mDNS, TXT records, persistent identity.
-2. **Session** (done except FairPlay): `/info`, pairing, `SETUP`, stream decryption.
-3. **Decoding:** H.264 to pictures, AAC-ELD to sound.
-4. **Display:** window, audio output, audio/video sync, rotation.
+2. **Session** (done): pairing, FairPlay, `SETUP`, stream decryption.
+3. **Video** (done): decoding, window, rotation, installer.
+4. **Sound:** AAC-ELD decoding, audio output, audio/video sync.
 
 ## FairPlay
 
 iOS encrypts the mirrored stream with a key wrapped by FairPlay, which Apple does
-not document. Existing open-source receivers rely on reverse-engineered code for this
-step, under the GPL-3.0 in UxPlay's case. Dimenshare includes none of it. The
-[`FairPlay` trait](crates/crypto/src/fairplay.rs) marks the place where an
-implementation would plug in. Before adding one, check its licence and the legal
-position where you live.
+not document. Dimenshare unwraps it with `playfair`, reverse-engineered code from
+UxPlay; see [its origin and licence](crates/crypto/vendor/playfair/README.md). Check the
+legal position where you live before you distribute it.
 
 ## Security
 
-There is no PIN or password yet: anyone on the same network can connect. Run
-Dimenshare only on networks you trust.
+There is no PIN or password yet: anyone on the same network can connect while
+Dimenshare runs. Use it only on networks you trust. The installer opens the firewall for
+this program only, and only to devices on the same subnet.
 
 ## Development
 
@@ -132,6 +162,13 @@ cargo test --workspace
 
 ```powershell
 cargo clippy --workspace --all-targets -- -D warnings
+```
+
+The tests decode and draw real video, so they need a graphics card. To work on the look
+of the home screen, without any network:
+
+```powershell
+cargo run -p dimenshare-ui --example home
 ```
 
 One test uses the real network and is skipped by default:
@@ -158,3 +195,7 @@ target-dir = "C:/Users/YOU/.cargo-target/dimenshare"
 
 AirPlay, iPad and Apple TV are trademarks of Apple Inc. Dimenshare is not affiliated
 with Apple.
+
+## Licence
+
+[GPL-3.0](LICENSE), because `playfair` is.

@@ -19,13 +19,14 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
-use dimenshare_crypto::{FairPlay, Identity};
+use dimenshare_crypto::Identity;
 use message::Request;
 use mirror::VideoEvent;
 use session::Session;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{Semaphore, mpsc};
+use tokio::sync::{Notify, Semaphore, mpsc};
+use tokio::task::JoinSet;
 
 /// What the receiver tells about itself. Has to match what discovery advertises.
 #[derive(Debug, Clone)]
@@ -54,14 +55,10 @@ pub struct Profile {
     pub max_fps: u32,
 }
 
-/// Makes the FairPlay state of a new connection.
-pub type FairPlayFactory = Box<dyn Fn() -> Box<dyn FairPlay> + Send + Sync>;
-
 /// What all connections share.
 struct Context {
     profile: Profile,
     identity: Identity,
-    fairplay: FairPlayFactory,
     video: mpsc::Sender<VideoEvent>,
     /// One permit: one device mirrors at a time.
     turn: Arc<Semaphore>,
@@ -86,27 +83,38 @@ impl ControlServer {
         self.listener.local_addr()
     }
 
-    /// Answers connections for as long as the returned future is polled, and
-    /// sends received video to `video`.
+    /// Answers connections and sends received video to `video`. Never returns.
+    /// Dropping the future closes the port and all connections. A signal on `hang_up`
+    /// closes only the connections, which ends mirroring on the device as well.
     pub async fn run(
         self,
         profile: Profile,
         identity: Identity,
-        fairplay: FairPlayFactory,
         video: mpsc::Sender<VideoEvent>,
+        hang_up: Arc<Notify>,
     ) {
         let context = Arc::new(Context {
             profile,
             identity,
-            fairplay,
             video,
             turn: Arc::new(Semaphore::new(1)),
         });
+        let mut connections = JoinSet::new();
         loop {
-            match self.listener.accept().await {
+            let accepted = tokio::select! {
+                accepted = self.listener.accept() => accepted,
+                () = hang_up.notified() => {
+                    tracing::info!("closing all connections");
+                    connections.shutdown().await;
+                    continue;
+                }
+            };
+            match accepted {
                 Ok((stream, client)) => {
                     let session = Session::new(Arc::clone(&context), client);
-                    tokio::spawn(async move {
+                    // Forget the ones that have ended.
+                    while connections.try_join_next().is_some() {}
+                    connections.spawn(async move {
                         tracing::info!(%client, "connected");
                         match serve(stream, session).await {
                             Ok(()) => tracing::info!(%client, "disconnected"),

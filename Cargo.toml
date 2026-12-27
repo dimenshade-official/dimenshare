@@ -15,19 +15,23 @@ default-members = ["crates/app"]
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.89" # highest MSRV among the dependencies below (uuid)
+license = "GPL-3.0-only" # because of crates/crypto/vendor/playfair
 publish = false
 
 [workspace.dependencies]
 # --- Internal crates ---------------------------------------------------------
 dimenshare-crypto = { path = "crates/crypto" }
+dimenshare-decoder = { path = "crates/decoder" }
 dimenshare-mdns = { path = "crates/mdns" }
 dimenshare-rtsp-server = { path = "crates/rtsp_server" }
+dimenshare-ui = { path = "crates/ui" }
 
 # --- Phase 1: discovery ------------------------------------------------------
 # Pure-Rust mDNS responder. Does not need Apple's Bonjour service, and shares
 # UDP 5353 with Windows' own mDNS client.
 mdns-sd = "0.23.1"
 tokio = { version = "1.55", features = ["macros", "net", "rt-multi-thread", "signal", "io-util", "sync", "time"] }
+if-addrs = "0.15" # this PC's address, for the help screen; mdns-sd uses it as well
 bitflags = "2.13"
 # The receiver's long-term key. Published as `pk` now, used for pairing in Phase 2.
 ed25519-dalek = "3.0"
@@ -50,20 +54,41 @@ aes = "0.9" # with ctr: pair-verify and the mirroring stream
 ctr = "0.10"
 sha2 = "0.11" # key derivation
 plist = "1.11" # binary property lists in /info and SETUP
+cc = "1.2" # compiles crates/crypto/vendor/playfair
+
+# --- Phase 3: video ----------------------------------------------------------
+# Media Foundation decodes, Direct3D 11 shows the pictures, Direct2D writes text.
+# All of them are part of Windows.
+windows = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_Graphics_Direct2D_Common",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_DirectWrite",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Media_MediaFoundation",
+    "Win32_Security",
+    "Win32_System_Com",
+    "Win32_System_Console",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Power",
+    "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+winit = "0.30" # the window
+winresource = "0.1" # icon and version details of the program
 
 # --- Later phases ------------------------------------------------------------
 # Recommended, but commented out until code uses them, so that builds
 # stay quick. Versions were current on crates.io on 2026-12-28.
 #
-# Phase 3, decoding:
+# Sound:
 #   cbc = "0.2"            # RAOP audio packets
-#   ffmpeg-next = "9.1"    # H.264 (with D3D11VA) and AAC-ELD in one library.
+#   ffmpeg-next = "9.1"    # AAC-ELD, which Windows cannot decode.
 #                          # Needs FFmpeg *shared/dev* files plus LLVM to build.
-#   openh264 = "0.9"       # software H.264 fallback with no external install
-#
-# Phase 4, window and sound:
-#   winit = "0.30"         # native Win32 window
-#   wgpu = "31.0"          # D3D12 rendering, YUV to RGB in a shader
 #   cpal = "0.18"          # WASAPI output
 #   rtrb = "0.4"           # lock-free ring buffer feeding the audio callback
 

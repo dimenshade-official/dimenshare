@@ -1,10 +1,17 @@
 [package]
 name = "dimenshare-ui"
-description = "Native Windows window that shows the mirrored screen"
+description = "Dimenshare's window: home screen and mirrored picture"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish.workspace = true
+
+[dependencies]
+dimenshare-decoder.workspace = true
+thiserror.workspace = true
+windows.workspace = true
+winit.workspace = true
 
 [lints]
 workspace = true

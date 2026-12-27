@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dimenshare: หน้าจอ iPad ขึ้นบนคอม</title>
+<meta name="description" content="โปรแกรมฟรีสำหรับ Windows รับภาพจาก iPad และ iPhone ผ่าน Wi-Fi ไม่ต้องลงแอปบน iPad">
+<meta name="theme-color" content="#5BD6A2">
+<link rel="canonical" href="https://dimenshare.dimenshade.com/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://dimenshare.dimenshade.com/">
+<meta property="og:title" content="Dimenshare: หน้าจอ iPad ขึ้นบนคอม">
+<meta property="og:description" content="โปรแกรมฟรีสำหรับ Windows รับภาพจาก iPad และ iPhone ผ่าน Wi-Fi ไม่ต้องลงแอปบน iPad">
+<meta property="og:image" content="https://dimenshare.dimenshade.com/app-th.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai+Looped:wght@400;600&family=Mitr:wght@600&display=swap">
+<style>
+  :root {
+    --mint: #5BD6A2;
+    --mint-pale: #DFF7EC;
+    --ink: #12202B;
+    --ink-soft: #46596A;
+    --marigold: #FFB938;
+    --white: #FFFFFF;
+    --display: "Mitr", "Leelawadee UI", "Noto Sans Thai", sans-serif;
+    --body: "IBM Plex Sans Thai Looped", "Leelawadee UI", "Noto Sans Thai Looped", "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { background: var(--white); color: var(--ink); font: 400 1.0625rem/1.7 var(--body); }
+  /* Both languages are in the page, and only one is shown. */
+  html[lang="th"] [lang="en"], html[lang="en"] [lang="th"] { display: none; }
+  h1, h2, h3 { font-family: var(--display); font-weight: 600; text-wrap: balance; }
+  a { color: inherit; text-underline-offset: 0.2em; }
+  :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; border-radius: 4px; }
+  .wrap { width: min(100% - 2.5rem, 68rem); margin-inline: auto; }
+
+  .hero { background: var(--mint); overflow: hidden; }
+  .top { display: flex; align-items: center; justify-content: space-between; padding-block: 1.25rem; }
+  .brand { display: flex; align-items: center; gap: 0.6rem; font: 600 1.125rem/1 var(--display); }
+  .brand img { width: 2rem; height: 2rem; display: block; }
+  .language { font: inherit; color: inherit; background: none; border: 0; padding: 0.5rem; margin-right: -0.5rem; cursor: pointer; text-decoration: underline; text-underline-offset: 0.2em; }
+  .pitch { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 3.5rem; align-items: center; padding-block: 2.5rem 5rem; }
+  h1 { font-size: clamp(2.5rem, 5.4vw, 4rem); line-height: 1.2; }
+  .lead { margin-top: 1.25rem; max-width: 30rem; }
+  .download { display: inline-block; margin-top: 2rem; padding: 0.95rem 1.75rem; border-radius: 0.9rem; background: var(--ink); color: var(--white); font: 600 1.1875rem/1.4 var(--display); text-decoration: none; }
+  .download:hover { background: #1E3444; }
+  .needs { margin-top: 0.85rem; font-size: 0.9375rem; }
+  .elsewhere { display: none; margin-top: 0.85rem; padding: 0.6rem 0.9rem; border-radius: 0.6rem; background: var(--white); font-size: 0.9375rem; }
+  .not-windows .elsewhere { display: block; }
+
+  /* The two screens. Drawing on the tablet appears on the PC. */
+  .screens { position: relative; padding-bottom: 12%; }
+  .pc { width: 88%; margin-left: auto; }
+  .pc-screen { aspect-ratio: 16 / 10; border: 0.8rem solid var(--ink); border-radius: 1.4rem; background: var(--ink); position: relative; }
+  .pc-screen canvas { position: absolute; inset: 0; margin: auto; height: 100%; aspect-ratio: 3 / 4; border-radius: 0.35rem; }
+  .pc-stand { width: 26%; height: 0.8rem; margin: 1rem auto 0; border-radius: 0.4rem; background: var(--ink); }
+  .tablet { position: absolute; left: 0; bottom: 0; width: 36%; padding: 0.6rem; border-radius: 1.3rem; background: var(--white); border: 0.2rem solid var(--ink); }
+  .tablet canvas { width: 100%; aspect-ratio: 3 / 4; border-radius: 0.75rem; cursor: crosshair; touch-action: none; border: 1px solid #D6E2DC; }
+  canvas { display: block; background: var(--white); }
+  .hint { position: absolute; inset: auto 0 1.3rem; text-align: center; font-size: 0.9375rem; font-weight: 600; pointer-events: none; transition: opacity 0.2s; }
+  .drawn .hint { opacity: 0; }
+
+  .steps { padding-block: 5rem 2rem; }
+  h2 { font-size: clamp(1.75rem, 3.4vw, 2.375rem); line-height: 1.35; }
+  .steps ol { list-style: none; padding: 0; margin-top: 2.5rem; display: grid; gap: 4rem; }
+  .steps li { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr) minmax(0, 1.15fr); gap: 1.25rem 2.5rem; align-items: start; }
+  .number { font: 600 3.25rem/1 var(--display); color: var(--ink); }
+  h3 { font-size: 1.375rem; line-height: 1.5; }
+  .steps p { margin-top: 0.6rem; color: var(--ink-soft); max-width: 34rem; }
+  .steps strong { color: var(--ink); font-weight: 600; }
+  .steps img { display: block; width: 100%; height: auto; border-radius: 0.75rem; }
+
+  .warning { background: #0A5AA8; color: var(--white); padding: 1.4rem 1.5rem; font: 400 0.9375rem/1.6 "Segoe UI", var(--body); border-radius: 0.25rem; }
+  .warning b { display: block; font-size: 1.25rem; font-weight: 400; margin-bottom: 0.5rem; }
+  .warning u { text-underline-offset: 0.2em; }
+  .warning span span { display: inline-block; }
+  .press { display: inline-block; margin-top: 0.9rem; padding: 0.25rem 1.1rem; border: 2px solid var(--white); }
+
+  .list { background: var(--mint-pale); border-radius: 1.4rem; padding: 1.25rem; font-size: 1rem; }
+  .list p { margin: 0 0 0.75rem; text-align: center; color: var(--ink); font-weight: 600; }
+  .list div { display: flex; align-items: center; gap: 0.9rem; padding: 0.8rem 1rem; border-radius: 0.8rem; background: var(--white); font-weight: 600; }
+  .list svg { width: 1.7rem; flex: none; }
+
+  .help { padding-block: 4rem 5rem; }
+  .help-items { margin-top: 1.5rem; border-bottom: 1px solid #D5DEE4; }
+  details { border-top: 1px solid #D5DEE4; }
+  summary { padding: 1rem 0; cursor: pointer; font-weight: 600; }
+  details p { padding-bottom: 1.25rem; max-width: 44rem; color: var(--ink-soft); }
+
+  footer { background: var(--ink); color: #C9D6DF; padding-block: 2.25rem; font-size: 0.9375rem; }
+  footer p + p { margin-top: 0.4rem; }
+  footer :focus-visible { outline-color: var(--mint); }
+
+  @media (max-width: 52rem) {
+    .pitch { grid-template-columns: minmax(0, 1fr); gap: 3rem; padding-block: 1.5rem 3.5rem; }
+    .steps { padding-top: 3.5rem; }
+    .steps ol { gap: 3rem; }
+    .steps li { grid-template-columns: 2.5rem minmax(0, 1fr); gap: 1.25rem 1rem; }
+    .number { font-size: 2.25rem; }
+    .show { grid-column: 1 / -1; }
+    .hint { bottom: 0.8rem; font-size: 0.8125rem; }
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="top">
+      <span class="brand"><img src="icon.png" alt="">Dimenshare</span>
+      <button class="language" type="button"><span lang="th">English</span><span lang="en">ไทย</span></button>
+    </div>
+    <div class="pitch">
+      <div>
+        <h1><span lang="th">หน้าจอ iPad ขึ้นบนคอม</span><span lang="en">Your iPad's screen, on your PC</span></h1>
+        <p class="lead">
+          <span lang="th">โปรแกรมฟรีสำหรับ Windows รับภาพจาก iPad และ iPhone ผ่าน Wi-Fi ไม่ต้องลงแอปบน iPad</span>
+          <span lang="en">A free Windows program that receives the picture from an iPad or iPhone over Wi-Fi. Nothing to install on the iPad.</span>
+        </p>
+        <a class="download" href="https://github.com/dimenshade-official/dimenshare/releases/latest/download/Dimenshare-Setup.exe"><span lang="th">ดาวน์โหลดสำหรับ Windows</span><span lang="en">Download for Windows</span></a>
+        <p class="needs"><span lang="th">Windows 10 หรือ 11 แบบ 64 บิต ไฟล์ขนาดประมาณ 2 MB</span><span lang="en">64-bit Windows 10 or 11, about 2 MB</span></p>
+        <p class="elsewhere"><span lang="th">โปรแกรมนี้ลงบนคอม Windows เปิดหน้านี้บนคอมเครื่องนั้นเพื่อดาวน์โหลด</span><span lang="en">This program runs on a Windows PC. Open this page there to download it.</span></p>
+      </div>
+      <div class="screens">
+        <div class="pc">
+          <div class="pc-screen"><canvas id="pc" role="img" aria-label="PC"></canvas></div>
+          <div class="pc-stand"></div>
+        </div>
+        <div class="tablet">
+          <canvas id="tablet" role="img" aria-label="iPad"></canvas>
+          <p class="hint"><span lang="th">ลองวาดตรงนี้</span><span lang="en">Draw here</span></p>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="steps wrap">
+    <h2><span lang="th">ติดตั้งและเชื่อมต่อใน 3 ขั้น</span><span lang="en">Install and connect in three steps</span></h2>
+    <ol>
+      <li>
+        <span class="number" aria-hidden="true">1</span>
+        <div>
+          <h3><span lang="th">เปิดไฟล์ที่ดาวน์โหลดแล้วกดติดตั้ง</span><span lang="en">Open the downloaded file and install it</span></h3>
+          <p lang="th">Windows อาจขึ้นหน้าต่างสีฟ้าแบบนี้ เพราะโปรแกรมยังไม่มีใบรับรองผู้พัฒนาที่ต้องซื้อรายปี กด <strong>ข้อมูลเพิ่มเติม (More info)</strong> แล้วกด <strong>เรียกใช้ต่อไป (Run anyway)</strong></p>
+          <p lang="th">ถ้าอยากตรวจก่อน <a href="https://github.com/dimenshade-official/dimenshare">ซอร์สโค้ดทั้งหมด</a>เปิดให้ดูได้</p>
+          <p lang="en">Windows may show a blue window like this one, because the program does not have a developer certificate, which costs a yearly fee. Click <strong>More info</strong>, then <strong>Run anyway</strong>.</p>
+          <p lang="en">To check it first, read <a href="https://github.com/dimenshade-official/dimenshare">the full source code</a>.</p>
+        </div>
+        <div class="show warning" aria-hidden="true">
+          <b>Windows protected your PC</b>
+          Microsoft Defender SmartScreen prevented an unrecognized app from starting. <u>More info</u><br>
+          <span class="press">Run anyway</span>
+        </div>
+      </li>
+      <li>
+        <span class="number" aria-hidden="true">2</span>
+        <div>
+          <h3><span lang="th">เปิด Dimenshare บนคอม</span><span lang="en">Start Dimenshare on the PC</span></h3>
+          <p><span lang="th">ดับเบิลคลิกไอคอนบนเดสก์ท็อป รอจนขึ้นว่า <strong>พร้อมรับภาพแล้ว</strong> จะตั้งชื่อใหม่ก็ได้ เช่น ทีวีห้องนั่งเล่น</span><span lang="en">Double-click the icon on the desktop and wait until it says <strong>Ready to mirror</strong>. You can give it another name, such as Living room.</span></p>
+        </div>
+        <div class="show">
+          <img lang="th" src="app-th.png" width="1200" height="750" loading="lazy" alt="หน้าแรกของ Dimenshare ขึ้นว่าพร้อมรับภาพแล้ว">
+          <img lang="en" src="app-en.png" width="1200" height="750" loading="lazy" alt="Dimenshare's window, saying Ready to mirror">
+        </div>
+      </li>
+      <li>
+        <span class="number" aria-hidden="true">3</span>
+        <div>
+          <h3><span lang="th">เลือก Dimenshare บน iPad</span><span lang="en">Choose Dimenshare on the iPad</span></h3>
+          <p lang="th">ต่อ iPad กับ Wi-Fi วงเดียวกับคอม ปัดลงจากมุมขวาบนของจอ แตะ <strong>การสะท้อนหน้าจอ</strong> แล้วแตะชื่อ <strong>Dimenshare</strong></p>
+          <p lang="th">ภาพจะขึ้นบนคอมทันที เลื่อนเมาส์บนภาพเพื่อเปิดปุ่มเต็มจอ ปักหมุดไว้บนสุด และหยุดฉาย</p>
+          <p lang="en">Connect the iPad to the same Wi-Fi network as the PC. Swipe down from the top right corner, tap <strong>Screen Mirroring</strong>, then tap <strong>Dimenshare</strong>.</p>
+          <p lang="en">The picture appears on the PC. Move the mouse over it for buttons: full screen, keep on top, and stop.</p>
+        </div>
+        <div class="show list" aria-hidden="true">
+          <p><span lang="th">การสะท้อนหน้าจอ</span><span lang="en">Screen Mirroring</span></p>
+          <div><svg viewBox="0 0 34 28" fill="none" stroke="#12202B" stroke-width="3" stroke-linecap="round"><rect x="2" y="2" width="30" height="19" rx="4"/><path d="M11 26h12"/></svg>Dimenshare</div>
+        </div>
+      </li>
+    </ol>
+  </section>
+
+  <section class="help wrap">
+    <h2><span lang="th">ถ้าติดปัญหา</span><span lang="en">If something does not work</span></h2>
+    <div class="help-items">
+      <details>
+        <summary><span lang="th">ไม่เห็นชื่อ Dimenshare บน iPad</span><span lang="en">Dimenshare is not in the iPad's list</span></summary>
+        <p><span lang="th">กดปุ่ม “ไม่เห็นชื่อนี้บน iPad?” ในโปรแกรม แล้วเทียบที่อยู่ IP ของ iPad กับที่โปรแกรมบอก ถ้าขึ้นต้นไม่ตรงกัน แปลว่าต่อคนละเครือข่าย Wi-Fi สำหรับแขกและ Wi-Fi ในโรงแรมหรือที่ทำงานมักไม่ให้อุปกรณ์มองเห็นกัน ถ้าใช้ VPN ให้ปิดก่อน แล้วปิดและเปิด Dimenshare ใหม่</span><span lang="en">Click “Name not on the iPad?” in the program, and compare the iPad's IP address with what it shows. If they begin differently, the two are on different networks. Guest networks, and those in hotels and offices, often keep devices from seeing each other. Turn off any VPN, then close Dimenshare and start it again.</span></p>
+      </details>
+      <details>
+        <summary><span lang="th">มีภาพแต่ไม่มีเสียง</span><span lang="en">There is a picture but no sound</span></summary>
+        <p><span lang="th">รุ่นนี้รับเฉพาะภาพ ยังไม่รองรับเสียง</span><span lang="en">This version receives the picture only. Sound is not supported yet.</span></p>
+      </details>
+      <details>
+        <summary><span lang="th">เปิดหนังแล้วจอดำ</span><span lang="en">Films stay black</span></summary>
+        <p><span lang="th">แอปดูหนังบางแอปไม่อนุญาตให้ฉายภาพไปจออื่น โปรแกรมนี้แก้ให้ไม่ได้</span><span lang="en">Some film apps do not allow their picture to be shown elsewhere. This program cannot change that.</span></p>
+      </details>
+      <details>
+        <summary><span lang="th">จะหยุดฉาย หรือลบโปรแกรม</span><span lang="en">How to stop mirroring, or remove the program</span></summary>
+        <p><span lang="th">หยุดฉาย: เลื่อนเมาส์บนภาพแล้วกดหยุดฉาย หรือเปิดการสะท้อนหน้าจอบน iPad อีกครั้งแล้วแตะหยุดสะท้อนหน้าจอ ลบโปรแกรม: ไปที่การตั้งค่าของ Windows เลือกแอป แล้วถอนการติดตั้ง Dimenshare</span><span lang="en">To stop, move the mouse over the picture and click Stop, or open Screen Mirroring on the iPad again and tap Stop Mirroring. To remove the program, open Settings in Windows, choose Apps, and uninstall Dimenshare.</span></p>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p><span lang="th">Dimenshare เป็นซอฟต์แวร์เสรี ใช้สัญญาอนุญาต GPL-3.0</span><span lang="en">Dimenshare is free software under the GPL-3.0 licence.</span> <a href="https://github.com/dimenshade-official/dimenshare"><span lang="th">ดูซอร์สโค้ดบน GitHub</span><span lang="en">Source code on GitHub</span></a></p>
+    <p><span lang="th">โครงการอิสระ ไม่เกี่ยวข้องกับ Apple ส่วน AirPlay, iPad และ iPhone เป็นเครื่องหมายการค้าของ Apple Inc.</span><span lang="en">An independent project, not connected with Apple. AirPlay, iPad and iPhone are trademarks of Apple Inc.</span></p>
+  </div>
+</footer>
+
+<script>
+  const page = document.documentElement;
+
+  // Thai unless the browser is set up without it, or the visitor chose otherwise.
+  const titles = { th: "Dimenshare: หน้าจอ iPad ขึ้นบนคอม", en: "Dimenshare: your iPad's screen on your PC" };
+  function setLanguage(language) {
+    page.lang = language;
+    document.title = titles[language];
+  }
+  let saved = null;
+  try { saved = localStorage.getItem("language"); } catch {}
+  setLanguage(saved in titles ? saved : navigator.languages.some((l) => l.startsWith("th")) ? "th" : "en");
+  document.querySelector(".language").addEventListener("click", () => {
+    setLanguage(page.lang === "th" ? "en" : "th");
+    try { localStorage.setItem("language", page.lang); } catch {}
+  });
+
+  if (!navigator.userAgent.includes("Windows")) page.classList.add("not-windows");
+
+  // Every stroke is kept in fractions of the screen and drawn on both canvases.
+  const tablet = document.getElementById("tablet");
+  const screens = [tablet, document.getElementById("pc")];
+  const colours = ["#12202B", "#5BD6A2", "#FFB938"];
+  const strokes = [];
+
+  function draw() {
+    for (const canvas of screens) {
+      const scale = canvas.clientWidth * devicePixelRatio;
+      const height = canvas.clientHeight * devicePixelRatio;
+      if (canvas.width !== Math.round(scale) || canvas.height !== Math.round(height)) {
+        canvas.width = Math.round(scale);
+        canvas.height = Math.round(height);
+      }
+      const pen = canvas.getContext("2d");
+      pen.clearRect(0, 0, canvas.width, canvas.height);
+      pen.lineCap = pen.lineJoin = "round";
+      pen.lineWidth = scale * 0.035;
+      for (const { colour, points } of strokes) {
+        pen.strokeStyle = colour;
+        pen.beginPath();
+        // The tiny step makes a single point visible as a dot.
+        pen.moveTo(points[0][0] * scale - 0.1, points[0][1] * scale);
+        for (const [x, y] of points) pen.lineTo(x * scale, y * scale);
+        pen.stroke();
+      }
+    }
+  }
+
+  function start(colour, point) {
+    strokes.push({ colour, points: [point] });
+    if (strokes.length > 60) strokes.shift();
+  }
+
+  // Once, on arrival: a small house draws itself, to show what the screens do.
+  const example = [
+    [colours[0], [[0.24, 0.55], [0.24, 0.87], [0.76, 0.87], [0.76, 0.55]]],
+    [colours[1], [[0.15, 0.61], [0.5, 0.31], [0.85, 0.61]]],
+    [colours[2], Array.from({ length: 25 }, (_, i) => [0.78 + 0.08 * Math.cos(i / 3.8), 0.19 + 0.08 * Math.sin(i / 3.8)])],
+  ];
+  const steps = example.flatMap(([colour, corners]) => {
+    const points = corners.slice(1).flatMap((to, i) => {
+      const from = corners[i];
+      const count = Math.max(1, Math.round(Math.hypot(to[0] - from[0], to[1] - from[1]) / 0.025));
+      return Array.from({ length: count }, (_, k) => from.map((v, axis) => v + ((to[axis] - v) * (k + 1)) / count));
+    });
+    return [() => start(colour, corners[0]), ...points.map((p) => () => strokes.at(-1).points.push(p))];
+  });
+  let showing = true;
+  const total = steps.length;
+  function show(now, began = now) {
+    if (!showing || !steps.length) return;
+    const due = Math.min(1, (now - began) / 1600) * total;
+    while (total - steps.length < due) steps.shift()();
+    draw();
+    requestAnimationFrame((later) => show(later, began));
+  }
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    for (const step of steps) step();
+    draw();
+  } else {
+    draw();
+    setTimeout(() => requestAnimationFrame(show), 500);
+  }
+
+  const place = (event) => {
+    const box = tablet.getBoundingClientRect();
+    return [(event.clientX - box.left) / box.width, (event.clientY - box.top) / box.width];
+  };
+  let next = 0;
+  tablet.addEventListener("pointerdown", (event) => {
+    if (showing) {
+      showing = false;
+      strokes.length = 0; // The visitor starts with an empty screen.
+      page.classList.add("drawn");
+    }
+    tablet.setPointerCapture(event.pointerId);
+    start(colours[next++ % colours.length], place(event));
+    draw();
+  });
+  tablet.addEventListener("pointermove", (event) => {
+    if (!tablet.hasPointerCapture(event.pointerId)) return;
+    for (const e of event.getCoalescedEvents?.() ?? [event]) strokes.at(-1).points.push(place(e));
+    draw();
+  });
+  addEventListener("resize", draw);
+</script>
+</body>
+</html>

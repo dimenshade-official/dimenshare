@@ -125,6 +125,11 @@ impl PacketHeader {
 /// What the receiver hands to the decoder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum VideoEvent {
+    /// A device has connected and will send pictures soon.
+    Connected {
+        /// Its name, such as "Somchai's iPad".
+        device: String,
+    },
     /// Pictures of this size follow. The next picture is a keyframe that
     /// contains the matching SPS and PPS.
     Format {
@@ -144,7 +149,7 @@ pub enum VideoEvent {
     },
     /// The iPad paused, for example because it was locked.
     Paused,
-    /// Mirroring is over.
+    /// Mirroring is over. May come more than once.
     Ended,
 }
 

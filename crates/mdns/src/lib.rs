@@ -17,6 +17,7 @@ mod features;
 mod txt;
 
 use std::fmt;
+use std::net::Ipv4Addr;
 
 use uuid::Uuid;
 
@@ -31,6 +32,27 @@ pub const AIRPLAY_SERVICE: &str = "_airplay._tcp.local.";
 
 /// Service type of the audio half of AirPlay.
 pub const RAOP_SERVICE: &str = "_raop._tcp.local.";
+
+/// This PC's IPv4 address on an adapter, and how many bits at its start are the same for
+/// every device on that network. If there is no such adapter, takes the first one that is
+/// connected.
+pub fn network_address(adapter: &str) -> Option<(Ipv4Addr, u8)> {
+    let mut found = None;
+    for interface in if_addrs::get_if_addrs().ok()? {
+        let if_addrs::IfAddr::V4(address) = &interface.addr else {
+            continue;
+        };
+        if address.ip.is_loopback() || address.ip.is_link_local() || !interface.is_oper_up() {
+            continue;
+        }
+        let network = (address.ip, address.prefixlen);
+        if interface.name == adapter {
+            return Some(network);
+        }
+        found = found.or(Some(network));
+    }
+    found
+}
 
 /// Everything a sender learns about this receiver during discovery.
 #[derive(Debug, Clone)]

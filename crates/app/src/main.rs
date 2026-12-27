@@ -1,34 +1,50 @@
 //! Dimenshare: an AirPlay screen mirroring receiver for Windows.
 //!
-//! This crate only wires the others together.
+//! This crate wires the others together:
+//!
+//! - main thread: the window
+//! - `video`: decoding and drawing, on a thread of its own
+//! - `receiver`: the network, on Tokio's threads
 
-use std::path::PathBuf;
+// Without this, Windows would open a console next to the window. Development builds keep
+// it, for the log.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod receiver;
+mod settings;
+mod video;
+
+use std::fs::{self, File};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::Context;
 use clap::Parser;
-use dimenshare_crypto::{Identity, NoFairPlay};
-use dimenshare_mdns::{
-    Advertiser, DeviceId, Event, Features, Interfaces, MODEL, ReceiverInfo, SOURCE_VERSION,
-    airplay_txt, encode_txt, raop_txt,
-};
-use dimenshare_rtsp_server::mirror::VideoEvent;
-use dimenshare_rtsp_server::{ControlServer, Profile};
+use dimenshare_mdns::{Interfaces, MAX_NAME_BYTES};
+use dimenshare_ui::{Language, Options, Remote, Window, WindowEvent};
 use directories::ProjectDirs;
+use settings::Settings;
 use tokio::signal::windows;
-use tokio::sync::mpsc;
-use tracing_subscriber::EnvFilter;
+use tokio::sync::{Notify, mpsc, watch};
+use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::util::SubscriberInitExt;
+use tracing_subscriber::{EnvFilter, fmt};
+use video::Input;
 
-/// How long to wait for the first announcement before suggesting causes.
-const ANNOUNCE_TIMEOUT: Duration = Duration::from_secs(5);
+/// Receiver name until the user chooses one.
+const DEFAULT_NAME: &str = "Dimenshare";
+/// How long closing the program may take.
+const GOODBYE: Duration = Duration::from_secs(2);
 
 /// AirPlay screen mirroring receiver for Windows.
 #[derive(Parser)]
 #[command(version)]
 struct Args {
-    /// Name shown in the iPad's Screen Mirroring list.
-    #[arg(long, default_value = "Dimenshare")]
-    name: String,
+    /// Name shown in the iPad's Screen Mirroring list [default: as set in the window].
+    #[arg(long)]
+    name: Option<String>,
 
     /// TCP port for the control connection.
     #[arg(long, default_value_t = 7000, value_parser = clap::value_parser!(u16).range(1..))]
@@ -38,21 +54,31 @@ struct Args {
     #[arg(long, value_name = "ADAPTER")]
     interface: Option<String>,
 
-    /// Folder for the receiver's identity [default: %APPDATA%\Dimenshare\data].
+    /// Folder for identity, settings and log [default: %APPDATA%\Dimenshare\data].
     #[arg(long, value_name = "FOLDER")]
     data_dir: Option<PathBuf>,
+
+    /// Play an H.264 file (Annex B) instead of receiving, to test the video part.
+    #[arg(long, value_name = "FILE")]
+    play: Option<PathBuf>,
 }
 
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
-    let args = Args::parse();
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
-        )
-        .with_target(false)
-        .init();
+fn main() -> ExitCode {
+    dimenshare_ui::attach_console();
+    match run(Args::parse()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            tracing::error!("{error:#}");
+            dimenshare_ui::show_error(&format!("{error:#}"));
+            ExitCode::FAILURE
+        }
+    }
+}
 
+fn run(args: Args) -> anyhow::Result<()> {
+    if args.play.is_none() && dimenshare_ui::already_running(args.port) {
+        return Ok(());
+    }
     let data_dir = match args.data_dir {
         Some(folder) => folder,
         None => ProjectDirs::from("", "", "Dimenshare")
@@ -60,123 +86,146 @@ async fn main() -> anyhow::Result<()> {
             .data_dir()
             .to_owned(),
     };
-    let identity = Identity::load_or_create(&data_dir.join("identity.toml"))?;
+    start_log(&data_dir)
+        .with_context(|| format!("cannot write to the folder {}", data_dir.display()))?;
 
-    // Open the port first: advertising a port we do not own would send the iPad
-    // to some other program.
-    let server = ControlServer::bind(args.port).await.with_context(|| {
-        format!(
-            "cannot open TCP port {}; another AirPlay receiver may be running, or try --port",
-            args.port
-        )
+    let settings_file = data_dir.join("settings.toml");
+    let mut settings = Settings::load(&settings_file);
+    let name = args
+        .name
+        .or_else(|| settings.name.clone())
+        .unwrap_or_else(|| DEFAULT_NAME.to_owned());
+    let (window, remote) = Window::new(Options {
+        name: name.clone(),
+        name_limit: MAX_NAME_BYTES,
+        language: settings
+            .language
+            .as_deref()
+            .and_then(Language::from_code)
+            .unwrap_or_else(dimenshare_ui::system_language),
     })?;
-    let info = ReceiverInfo {
-        name: args.name,
-        port: args.port,
-        device_id: DeviceId::new(identity.device_id()),
-        pairing_id: identity.pairing_id(),
-        public_key: identity.public_key(),
-    };
-    let profile = Profile {
-        name: info.name.clone(),
-        device_id: info.device_id.to_string(),
-        pairing_id: info.pairing_id.to_string(),
-        public_key: info.public_key,
-        features: Features::MIRRORING.bits(),
-        model: MODEL.to_owned(),
-        source_version: SOURCE_VERSION.to_owned(),
-        airplay_txt: encode_txt(&airplay_txt(&info)),
-        raop_txt: encode_txt(&raop_txt(&info)),
-        screen_size: (1920, 1080),
-        max_fps: 60,
-    };
+
     // A short queue: pictures waiting in it are pictures shown late.
-    let (video, pictures) = mpsc::channel(4);
-    tokio::spawn(report_video(pictures));
-    let server =
-        tokio::spawn(server.run(profile, identity, Box::new(|| Box::new(NoFairPlay)), video));
-    let interfaces = args.interface.map_or(Interfaces::All, Interfaces::Only);
-    let advertiser = Advertiser::start(&info, &interfaces)?;
-    tracing::info!(name = %info.name, port = info.port, device_id = %info.device_id, "starting");
+    let (video, events) = mpsc::channel(4);
+    let (input, inputs) = mpsc::unbounded_channel();
+    let screen = {
+        let closer = CloseOnDrop(remote.clone());
+        let remote = remote.clone();
+        std::thread::Builder::new()
+            .name("video".into())
+            .spawn(move || {
+                let _closer = closer;
+                tokio::runtime::Builder::new_current_thread()
+                    .build()?
+                    .block_on(video::run(inputs, events, remote))
+            })?
+    };
 
-    tokio::select! {
-        () = report_events(&advertiser) => {
-            anyhow::bail!("the mDNS responder stopped unexpectedly");
+    let runtime = tokio::runtime::Runtime::new()?;
+    runtime.spawn(close_on_shutdown(remote.clone()));
+    let (names, new_names) = watch::channel(name);
+    let hang_up = Arc::new(Notify::new());
+    let network = if let Some(file) = args.play {
+        runtime.spawn(async move { video::play(&file, video, remote).await })
+    } else {
+        let config = receiver::Config {
+            identity: data_dir.join("identity.toml"),
+            port: args.port,
+            interfaces: args.interface.map_or(Interfaces::All, Interfaces::Only),
+            hang_up: Arc::clone(&hang_up),
+        };
+        runtime.spawn(receiver::run(config, new_names, video, remote))
+    };
+
+    let mut save = |change: &dyn Fn(&mut Settings)| {
+        change(&mut settings);
+        if let Err(error) = settings.save(&settings_file) {
+            tracing::warn!(%error, "cannot save the settings");
         }
-        result = shutdown_requested() => result.context("cannot listen for Ctrl+C")?,
-    }
-
-    tracing::info!("stopping");
-    server.abort();
-    advertiser.stop().await?;
-    Ok(())
-}
-
-/// Logs what the responder does. Returns only if the responder dies.
-async fn report_events(advertiser: &Advertiser) {
-    let mut announced = false;
-    loop {
-        let event = if announced {
-            advertiser.next_event().await
-        } else {
-            match tokio::time::timeout(ANNOUNCE_TIMEOUT, advertiser.next_event()).await {
-                Ok(event) => event,
-                Err(_) => {
-                    tracing::warn!(
-                        "not announced on any adapter yet; check that the network is up and \
-                         that --interface, if used, names an existing adapter"
-                    );
-                    announced = true; // Warn once, then just wait.
-                    continue;
-                }
+    };
+    let result = window.run(|event| {
+        // Sending fails only if the video thread has ended, which closes the window.
+        let _ = match event {
+            WindowEvent::Opened(target) => input.send(Input::Opened(target)),
+            WindowEvent::Home(frame) => input.send(Input::Home(frame)),
+            WindowEvent::Controls(controls) => input.send(Input::Controls(controls)),
+            WindowEvent::Stop => {
+                hang_up.notify_one();
+                input.send(Input::Stop)
+            }
+            WindowEvent::Resized(size) => input.send(Input::Resized(size)),
+            WindowEvent::Renamed(name) => {
+                save(&|settings| settings.name = Some(name.clone()));
+                names.send_replace(name);
+                Ok(())
+            }
+            WindowEvent::Language(language) => {
+                save(&|settings| settings.language = Some(language.code().to_owned()));
+                Ok(())
             }
         };
-        match event {
-            Some(Event::Announced { service, interface }) => {
-                announced = true;
-                tracing::info!(%service, %interface, "visible to AirPlay devices");
-            }
-            Some(Event::Renamed { from, to }) => {
-                tracing::warn!(%from, %to, "name already taken on this network; use --name to pick another");
-            }
-            Some(Event::Warning(message)) => tracing::warn!("mDNS: {message}"),
-            None => return,
-        }
+    });
+
+    tracing::info!("stopping");
+    // Tells both sides to finish.
+    drop((input, names));
+    let _ = runtime.block_on(async { tokio::time::timeout(GOODBYE, network).await });
+    runtime.shutdown_background();
+    match screen.join() {
+        Ok(drawn) => drawn?,
+        Err(_) => anyhow::bail!(
+            "the video part crashed; see dimenshare.log in {}",
+            data_dir.display()
+        ),
     }
+    result.context("the window failed")
 }
 
-/// Stands in for the decoder until Phase 3: logs what arrives.
-async fn report_video(mut events: mpsc::Receiver<VideoEvent>) {
-    let mut pictures = 0_u64;
-    while let Some(event) = events.recv().await {
-        match event {
-            VideoEvent::Format { width, height } => {
-                tracing::info!(width, height, "video format");
-            }
-            VideoEvent::Picture { data, keyframe, .. } => {
-                pictures += 1;
-                if pictures == 1 {
-                    tracing::info!(bytes = data.len(), keyframe, "first picture received");
-                }
-            }
-            VideoEvent::Paused => tracing::info!("the sender paused"),
-            VideoEvent::Ended => {
-                tracing::info!(pictures, "mirroring ended");
-                pictures = 0;
-            }
-        }
-    }
-}
-
-/// Waits for Ctrl+C, Ctrl+Break, or the console window being closed.
-async fn shutdown_requested() -> std::io::Result<()> {
-    let mut ctrl_c = windows::ctrl_c()?;
-    let mut ctrl_break = windows::ctrl_break()?;
-    let mut close = windows::ctrl_close()?;
-    tokio::select! {
-        _ = ctrl_c.recv() => {}
-        _ = ctrl_break.recv() => {}
-        _ = close.recv() => {}
-    }
+/// Logs to a file, and to the console if there is one. Keeps the previous log.
+fn start_log(folder: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(folder)?;
+    let path = folder.join("dimenshare.log");
+    let _ = fs::rename(&path, folder.join("dimenshare.previous.log"));
+    let file = Mutex::new(File::create(path)?);
+    tracing_subscriber::registry()
+        .with(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")))
+        .with(fmt::layer().with_target(false).with_writer(std::io::stderr))
+        .with(
+            fmt::layer()
+                .with_target(false)
+                .with_ansi(false)
+                .with_writer(file),
+        )
+        .init();
+    // Crashes would otherwise leave no trace.
+    std::panic::set_hook(Box::new(|panic| tracing::error!("{panic}")));
     Ok(())
+}
+
+/// Closes the window even if the thread that holds this crashes.
+struct CloseOnDrop(Remote);
+
+impl Drop for CloseOnDrop {
+    fn drop(&mut self) {
+        self.0.close();
+    }
+}
+
+/// Closes the window on Ctrl+C, Ctrl+Break, or when the console is closed.
+async fn close_on_shutdown(remote: Remote) {
+    let requested = async {
+        let mut ctrl_c = windows::ctrl_c()?;
+        let mut ctrl_break = windows::ctrl_break()?;
+        let mut close = windows::ctrl_close()?;
+        tokio::select! {
+            _ = ctrl_c.recv() => {}
+            _ = ctrl_break.recv() => {}
+            _ = close.recv() => {}
+        }
+        std::io::Result::Ok(())
+    };
+    match requested.await {
+        Ok(()) => remote.close(),
+        Err(error) => tracing::debug!(%error, "cannot listen for Ctrl+C"),
+    }
 }

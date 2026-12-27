@@ -4,10 +4,12 @@ description = "Advertises an AirPlay mirroring receiver over mDNS / DNS-SD"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [dependencies]
 bitflags.workspace = true
+if-addrs.workspace = true
 mdns-sd.workspace = true
 thiserror.workspace = true
 tracing.workspace = true

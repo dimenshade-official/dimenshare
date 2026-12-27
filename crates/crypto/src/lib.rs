@@ -14,7 +14,7 @@ mod identity;
 mod pairing;
 mod stream;
 
-pub use fairplay::{FairPlay, FairPlayError, NoFairPlay};
+pub use fairplay::{FairPlay, FairPlayError};
 pub use identity::{Identity, IdentityError};
 pub use pairing::{PairVerify, PairingError};
 pub use stream::{SessionKey, VideoCipher};
