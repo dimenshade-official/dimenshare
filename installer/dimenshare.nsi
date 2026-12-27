@@ -14,6 +14,9 @@ RequestExecutionLevel admin ; for Program Files and the firewall
 !include x64.nsh
 
 !define NAME "Dimenshare"
+; Windows remembers icons by file name and keeps showing the old one after an update, so the
+; shortcuts use an icon file whose name is new in every version.
+!define ICON "dimenshare-${VERSION}.ico"
 !define SOURCE_CODE "https://github.com/dimenshade-official/dimenshare"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${NAME}"
 
@@ -125,11 +128,13 @@ Section
   !insertmacro CloseProgram
   SetOutPath "$INSTDIR"
   File "/oname=dimenshare.exe" "${PROGRAM}"
+  Delete "$INSTDIR\dimenshare-*.ico"
+  File "/oname=${ICON}" "${MUI_ICON}"
   File "/oname=LICENSE.txt" "..\LICENSE"
   File "/oname=THIRD-PARTY.txt" "${NOTICES}"
   WriteUninstaller "$INSTDIR\uninstall.exe"
-  CreateShortcut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\dimenshare.exe"
-  CreateShortcut "$DESKTOP\${NAME}.lnk" "$INSTDIR\dimenshare.exe"
+  CreateShortcut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\dimenshare.exe" "" "$INSTDIR\${ICON}"
+  CreateShortcut "$DESKTOP\${NAME}.lnk" "$INSTDIR\dimenshare.exe" "" "$INSTDIR\${ICON}"
 
   ; Only for this program, and only from the same network. "Public" networks are included,
   ; because Windows treats many home networks as public.
@@ -142,7 +147,7 @@ Section
 
   WriteRegStr HKLM "${UNINSTALL_KEY}" DisplayName "${NAME}"
   WriteRegStr HKLM "${UNINSTALL_KEY}" DisplayVersion "${VERSION}"
-  WriteRegStr HKLM "${UNINSTALL_KEY}" DisplayIcon "$INSTDIR\dimenshare.exe"
+  WriteRegStr HKLM "${UNINSTALL_KEY}" DisplayIcon "$INSTDIR\${ICON}"
   WriteRegStr HKLM "${UNINSTALL_KEY}" Publisher "${NAME}"
   WriteRegStr HKLM "${UNINSTALL_KEY}" URLInfoAbout "${SOURCE_CODE}"
   WriteRegStr HKLM "${UNINSTALL_KEY}" InstallLocation "$INSTDIR"
@@ -160,6 +165,7 @@ Section Uninstall
   Delete "$DESKTOP\${NAME}.lnk"
   Delete "$SMPROGRAMS\${NAME}.lnk"
   Delete "$INSTDIR\dimenshare.exe"
+  Delete "$INSTDIR\dimenshare-*.ico"
   Delete "$INSTDIR\LICENSE.txt"
   Delete "$INSTDIR\THIRD-PARTY.txt"
   Delete "$INSTDIR\uninstall.exe"
