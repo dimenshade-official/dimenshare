@@ -59,8 +59,8 @@ LangString NEEDS_64_BIT ${LANG_ENGLISH} "Dimenshare needs 64-bit Windows 10 or 1
 LangString NEEDS_64_BIT ${LANG_THAI} "Dimenshare ต้องใช้ Windows 10 หรือ 11 แบบ 64 บิต"
 LangString STILL_RUNNING ${LANG_ENGLISH} "Dimenshare is still running. Close it and try again."
 LangString STILL_RUNNING ${LANG_THAI} "Dimenshare ยังเปิดอยู่ ปิดโปรแกรมแล้วลองอีกครั้ง"
-LangString FIREWALL_FAILED ${LANG_ENGLISH} "The firewall rule could not be added. Windows will ask when Dimenshare starts."
-LangString FIREWALL_FAILED ${LANG_THAI} "เพิ่มกฎไฟร์วอลล์ไม่ได้ Windows จะถามเองเมื่อเปิด Dimenshare"
+LangString FIREWALL_FAILED ${LANG_ENGLISH} "The firewall could not be set. Dimenshare will offer to try again when it starts."
+LangString FIREWALL_FAILED ${LANG_THAI} "ตั้งไฟร์วอลล์ไม่ได้ Dimenshare จะให้ลองใหม่ตอนเปิดโปรแกรม"
 LangString DELETE_SETTINGS ${LANG_ENGLISH} "Also delete your Dimenshare settings and log?"
 LangString DELETE_SETTINGS ${LANG_THAI} "ลบการตั้งค่าและบันทึกการทำงานของ Dimenshare ด้วยไหม"
 
@@ -99,8 +99,9 @@ LangString DELETE_SETTINGS ${LANG_THAI} "ลบการตั้งค่าแ
   Sleep 1000
 !macroend
 
+; By program and not by name, because Windows gives the rules that it adds itself another one.
 !macro RemoveFirewallRule
-  nsExec::Exec '"$SYSDIR\netsh.exe" advfirewall firewall delete rule name="${NAME}" program="$INSTDIR\dimenshare.exe"'
+  nsExec::Exec '"$SYSDIR\netsh.exe" advfirewall firewall delete rule name=all dir=in program="$INSTDIR\dimenshare.exe"'
   Pop $0
 !macroend
 
@@ -138,12 +139,12 @@ Section
   CreateShortcut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\dimenshare.exe" "" "$INSTDIR\${ICON}"
   CreateShortcut "$DESKTOP\${NAME}.lnk" "$INSTDIR\dimenshare.exe" "" "$INSTDIR\${ICON}"
 
-  ; Only for this program, and only from the same network. "Public" networks are included,
-  ; because Windows treats many home networks as public.
-  !insertmacro RemoveFirewallRule
-  nsExec::Exec '"$SYSDIR\netsh.exe" advfirewall firewall add rule name="${NAME}" dir=in action=allow program="$INSTDIR\dimenshare.exe" remoteip=localsubnet profile=any'
-  Pop $0
-  ${If} $0 != 0
+  ; The program does this itself, in the same way as when it finds the firewall closed later:
+  ; see crates/firewall.
+  ClearErrors
+  ExecWait '"$INSTDIR\dimenshare.exe" --allow-through-firewall' $0
+  ${If} ${Errors}
+  ${OrIf} $0 != 0
     MessageBox MB_ICONEXCLAMATION "$(FIREWALL_FAILED)" /SD IDOK
   ${EndIf}
 

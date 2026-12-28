@@ -5,6 +5,7 @@ members = [
     "crates/audio",
     "crates/crypto",
     "crates/decoder",
+    "crates/firewall",
     "crates/mdns",
     "crates/rtsp_server",
     "crates/ui",
@@ -13,7 +14,7 @@ members = [
 default-members = ["crates/app"]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 rust-version = "1.89" # highest MSRV among the dependencies below (uuid)
 license = "GPL-3.0-only" # because of crates/crypto/vendor/playfair
@@ -24,6 +25,7 @@ publish = false
 dimenshare-audio = { path = "crates/audio" }
 dimenshare-crypto = { path = "crates/crypto" }
 dimenshare-decoder = { path = "crates/decoder" }
+dimenshare-firewall = { path = "crates/firewall" }
 dimenshare-mdns = { path = "crates/mdns" }
 dimenshare-rtsp-server = { path = "crates/rtsp_server" }
 dimenshare-ui = { path = "crates/ui" }
@@ -70,12 +72,16 @@ windows = { version = "0.101", features = [
     "Win32_Graphics_DirectWrite",
     "Win32_Graphics_Dxgi_Common",
     "Win32_Media_MediaFoundation",
+    "Win32_NetworkManagement_WindowsFirewall",
     "Win32_Security",
     "Win32_System_Com",
     "Win32_System_Console",
     "Win32_System_LibraryLoader",
+    "Win32_System_Ole",
     "Win32_System_Power",
+    "Win32_System_Registry",
     "Win32_System_Threading",
+    "Win32_System_Variant",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",

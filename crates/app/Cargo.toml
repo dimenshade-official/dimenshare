@@ -13,6 +13,7 @@ clap.workspace = true
 dimenshare-audio.workspace = true
 dimenshare-crypto.workspace = true
 dimenshare-decoder.workspace = true
+dimenshare-firewall.workspace = true
 dimenshare-mdns.workspace = true
 dimenshare-rtsp-server.workspace = true
 dimenshare-ui.workspace = true

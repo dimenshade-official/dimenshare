@@ -11,6 +11,7 @@
 // it, for the log.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod firewall;
 mod receiver;
 mod settings;
 mod sound;
@@ -65,11 +66,19 @@ struct Args {
     /// Play an H.264 file (Annex B) instead of receiving, to test the video part.
     #[arg(long, value_name = "FILE")]
     play: Option<PathBuf>,
+
+    /// Let devices on the network reach this program, and end. Needs administrator rights.
+    #[arg(long = "allow-through-firewall", hide = true)]
+    open_firewall: bool,
 }
 
 fn main() -> ExitCode {
     dimenshare_ui::attach_console();
-    match run(Args::parse()) {
+    let args = Args::parse();
+    if args.open_firewall {
+        return firewall::open();
+    }
+    match run(args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             tracing::error!("{error:#}");
@@ -136,6 +145,7 @@ fn run(args: Args) -> anyhow::Result<()> {
     runtime.spawn(close_on_shutdown(remote.clone()));
     let (names, new_names) = watch::channel(name);
     let hang_up = Arc::new(Notify::new());
+    let (answers, mut new_answers) = mpsc::unbounded_channel();
     let network = if let Some(file) = args.play {
         runtime.spawn(async move { video::play(&file, video, remote).await })
     } else {
@@ -146,7 +156,11 @@ fn run(args: Args) -> anyhow::Result<()> {
             hang_up: Arc::clone(&hang_up),
         };
         let outputs = Outputs { video, sound };
-        runtime.spawn(receiver::run(config, new_names, outputs, remote))
+        runtime.spawn(async move {
+            if firewall::pass(&remote, &mut new_answers).await {
+                receiver::run(config, new_names, outputs, remote).await;
+            }
+        })
     };
 
     let mut save = |change: &dyn Fn(&mut Settings)| {
@@ -166,6 +180,11 @@ fn run(args: Args) -> anyhow::Result<()> {
                 input.send(Input::Stop)
             }
             WindowEvent::Resized(size) => input.send(Input::Resized(size)),
+            WindowEvent::Firewall(allow) => {
+                // Fails only if nobody has asked, or not any more.
+                let _ = answers.send(allow);
+                Ok(())
+            }
             WindowEvent::Renamed(name) => {
                 save(&|settings| settings.name = Some(name.clone()));
                 names.send_replace(name);
@@ -180,7 +199,7 @@ fn run(args: Args) -> anyhow::Result<()> {
 
     tracing::info!("stopping");
     // Tells both sides to finish.
-    drop((input, names));
+    drop((input, names, answers));
     let _ = runtime.block_on(async { tokio::time::timeout(GOODBYE, network).await });
     runtime.shutdown_background();
     match screen.join() {

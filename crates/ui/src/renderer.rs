@@ -572,6 +572,7 @@ mod tests {
                 address: [192, 168, 1, 20].into(),
                 prefix: 24,
             }),
+            firewall: None,
             status,
             language,
             editing: None,
@@ -751,6 +752,21 @@ mod tests {
                 (
                     "network",
                     with(&|frame| frame.status = Status::Problem(Problem::NoNetwork)),
+                ),
+                (
+                    "firewall",
+                    with(&|frame| frame.status = Status::Problem(Problem::Firewall)),
+                ),
+                (
+                    "firewall-locked",
+                    with(&|frame| frame.status = Status::Problem(Problem::FirewallLocked)),
+                ),
+                (
+                    "help-firewall",
+                    with(&|frame| {
+                        frame.help = true;
+                        frame.firewall = Some("Norton 360".into());
+                    }),
                 ),
             ] {
                 renderer.draw_home(&frame).unwrap();

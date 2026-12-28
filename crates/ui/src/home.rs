@@ -77,6 +77,10 @@ pub enum Problem {
     PortInUse(u16),
     /// No network adapter to advertise on.
     NoNetwork,
+    /// Windows Firewall blocks devices, and the program can change that.
+    Firewall,
+    /// Windows Firewall blocks everything, and only the user can change that.
+    FirewallLocked,
     /// The network part failed for another reason.
     Network(String),
     /// Pictures arrive but cannot be shown.
@@ -113,6 +117,8 @@ pub(crate) enum Button {
     Cancel,
     Help,
     Back,
+    Allow,
+    Skip,
 }
 
 /// Everything needed to draw the home screen once.
@@ -120,6 +126,8 @@ pub(crate) enum Button {
 pub struct Frame {
     pub(crate) name: String,
     pub(crate) network: Option<Network>,
+    /// A firewall besides the one in Windows.
+    pub(crate) firewall: Option<String>,
     pub(crate) status: Status,
     pub(crate) language: Language,
     /// The new name while the user types it.
@@ -155,8 +163,12 @@ const EXPLANATION: Rect = Rect(LEFT + 28.0, 140.0, RIGHT, 420.0);
 const NAME: Rect = Rect(INDENT, 390.0, RIGHT, 446.0);
 const SAVE: Rect = Rect(INDENT, 458.0, INDENT + 112.0, 496.0);
 const CANCEL: Rect = Rect(SAVE.2 + 10.0, SAVE.1, SAVE.2 + 110.0, SAVE.3);
-const FOOT: Rect = Rect(LEFT, 530.0, LEFT + 240.0, 568.0);
+const FOOT: Rect = Rect(LEFT, 530.0, LEFT + 184.0, 568.0);
 const BACK: Rect = Rect(LEFT, 530.0, LEFT + 120.0, 568.0);
+const ALLOW: Rect = Rect(LEFT + 28.0, 346.0, LEFT + 168.0, 388.0);
+const SKIP: Rect = Rect(ALLOW.2 + 10.0, ALLOW.1, ALLOW.2 + 150.0, ALLOW.3);
+/// Where [`SKIP`] is if there is nothing to allow.
+const SKIP_ALONE: Rect = Rect(ALLOW.0, ALLOW.1, ALLOW.0 + 140.0, ALLOW.3);
 const ADDRESS: Rect = Rect(INDENT, 232.0, RIGHT, 284.0);
 
 impl Frame {
@@ -176,7 +188,13 @@ impl Frame {
         let mut buttons = match self.view() {
             View::Steps => vec![(Button::Rename, NAME), (Button::Help, FOOT)],
             View::Help => vec![(Button::Back, BACK)],
-            View::Problem => vec![],
+            View::Problem => match self.status {
+                Status::Problem(Problem::Firewall) => {
+                    vec![(Button::Allow, ALLOW), (Button::Skip, SKIP)]
+                }
+                Status::Problem(Problem::FirewallLocked) => vec![(Button::Skip, SKIP_ALONE)],
+                _ => vec![],
+            },
         };
         buttons.push((Button::Language, LANGUAGE));
         buttons
@@ -212,6 +230,14 @@ impl Frame {
                 draw_light(pen, RED)?;
                 pen.headline(HEADLINE, headline)?;
                 pen.text(EXPLANATION, &detail, Style(18.0, 400, QUIET), Align::Top)?;
+                for (button, area) in self.buttons() {
+                    let text = match button {
+                        Button::Allow => language.pick("อนุญาต", "Allow"),
+                        Button::Skip => language.pick("ข้ามไปก่อน", "Not now"),
+                        _ => continue,
+                    };
+                    self.draw_button(pen, button, area, text, button == Button::Allow)?;
+                }
             }
         }
 
@@ -265,9 +291,7 @@ impl Frame {
             self.draw_button(pen, Button::Save, SAVE, texts[0], true)?;
             self.draw_button(pen, Button::Cancel, CANCEL, texts[1], false)?;
         } else {
-            let text = pen
-                .language
-                .pick("ไม่เห็นชื่อนี้บน iPad?", "Name not on the iPad?");
+            let text = pen.language.pick("เชื่อมต่อไม่ได้?", "Cannot connect?");
             self.draw_button(pen, Button::Help, FOOT, "", false)?;
             let sign = Rect(FOOT.0 + 14.0, FOOT.1, FOOT.0 + 42.0, FOOT.3);
             pen.icon(sign, Icon::Help, 16.0, VIOLET)?;
@@ -279,10 +303,16 @@ impl Frame {
 
     fn draw_help(&self, pen: Pen) -> Result<()> {
         let language = pen.language;
-        let title = language.pick("ไม่เห็นชื่อบน iPad?", "Name not on the iPad?");
+        let title = language.pick("เชื่อมต่อไม่ได้?", "Cannot connect?");
         let place = Rect(LEFT, HEADLINE.1, RIGHT, HEADLINE.3);
         pen.headline(place, title)?;
 
+        let firewall = self.firewall.as_deref();
+        let firewall = firewall.unwrap_or(language.pick("โปรแกรมป้องกันไวรัส", "Antivirus software"));
+        let firewall = language.pick(
+            format!("{firewall} อาจบล็อก Dimenshare อยู่"),
+            format!("{firewall} may be blocking Dimenshare"),
+        );
         let steps = language.pick(
             [
                 ("ดูที่อยู่ IP ของ iPad", "การตั้งค่า > Wi-Fi แล้วแตะ ⓘ เลขต้องขึ้นต้นด้วย"),
@@ -291,7 +321,7 @@ impl Frame {
                     "ใช้เราเตอร์ตัวเดียวกับคอม ไม่ใช่ Wi-Fi สำหรับแขก",
                 ),
                 ("ถ้าตรงแล้ว ปิดแล้วเปิด Wi-Fi ใหม่", "ถ้า iPad เปิด VPN อยู่ ให้ปิดก่อน"),
-                ("ถ้ายังไม่ขึ้น ดูไฟร์วอลล์", "โปรแกรมป้องกันไวรัสอาจบล็อก Dimenshare"),
+                ("ถ้าเห็นชื่อแต่ต่อไม่ได้ ดูไฟร์วอลล์", firewall.as_str()),
             ],
             [
                 (
@@ -307,8 +337,8 @@ impl Frame {
                     "Turn off the iPad's VPN first, if it uses one",
                 ),
                 (
-                    "If that does not help, check the firewall",
-                    "Antivirus software may be blocking Dimenshare",
+                    "If only connecting fails, check the firewall",
+                    firewall.as_str(),
                 ),
             ],
         );
@@ -596,6 +626,32 @@ impl Status {
                     )
                     .into(),
             ),
+            Self::Problem(Problem::Firewall) => (
+                language.pick("ขออนุญาตให้ iPad ต่อเข้ามา", "Let the iPad connect"),
+                language
+                    .pick(
+                        "ไฟร์วอลล์ของ Windows กำลังบล็อก Dimenshare อยู่ iPad จึงต่อเข้าคอมนี้ไม่ได้\n\n\
+                         กดอนุญาต แล้วตอบ ใช่ เมื่อ Windows ถาม มีผลแค่โปรแกรมนี้ \
+                         และแค่อุปกรณ์ในเครือข่ายเดียวกัน",
+                        "Windows Firewall is blocking Dimenshare, so the iPad cannot reach this PC.\n\n\
+                         Click Allow, then Yes when Windows asks. This is for Dimenshare only, \
+                         and for devices on the same network.",
+                    )
+                    .into(),
+            ),
+            Self::Problem(Problem::FirewallLocked) => (
+                language.pick("Windows บล็อกทุกการเชื่อมต่อ", "Windows blocks everything"),
+                language
+                    .pick(
+                        "เปิด ความปลอดภัยของ Windows > ไฟร์วอลล์และการป้องกันเครือข่าย \
+                         เลือกเครือข่ายที่ใช้อยู่ แล้วเอาเครื่องหมายที่ บล็อกการเชื่อมต่อขาเข้าทั้งหมด ออก\n\n\
+                         พอเอาออกแล้ว Dimenshare จะพร้อมใช้เอง ถ้าเป็นคอมของที่ทำงาน ให้ถามฝ่าย IT",
+                        "Open Windows Security > Firewall & network protection, choose the active \
+                         network, and clear \"Blocks all incoming connections\".\n\n\
+                         Dimenshare then gets ready by itself. On a PC from work, ask its IT.",
+                    )
+                    .into(),
+            ),
             Self::Problem(Problem::Network(error)) => (
                 language.pick("ยังรับการเชื่อมต่อไม่ได้", "Cannot accept connections"),
                 format!(
@@ -628,6 +684,7 @@ mod tests {
         Frame {
             name: "Dimenshare".into(),
             network: None,
+            firewall: None,
             status: Status::Ready,
             language: Language::Thai,
             editing: None,
@@ -657,6 +714,13 @@ mod tests {
 
         home.status = Status::Problem(Problem::NoNetwork);
         assert_eq!(home.button_at(BACK.middle()), None);
+        assert_eq!(home.button_at(ALLOW.middle()), None);
+
+        home.status = Status::Problem(Problem::Firewall);
+        assert_eq!(home.button_at(ALLOW.middle()), Some(Button::Allow));
+        assert_eq!(home.button_at(SKIP.middle()), Some(Button::Skip));
+        home.status = Status::Problem(Problem::FirewallLocked);
+        assert_eq!(home.button_at(ALLOW.middle()), Some(Button::Skip));
     }
 
     #[test]

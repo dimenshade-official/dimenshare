@@ -36,7 +36,8 @@ Build Tools with the C++ compiler and a Windows SDK.
 cargo run
 ```
 
-If Windows Firewall asks, allow access for the network type you are on.
+The first time, the window offers to let the iPad through Windows Firewall. The installer does
+this by itself.
 
 Sound needs one more file, `dimenshare-aac.dll`. This builds it from FFmpeg's source code,
 in [Docker](https://www.docker.com), and puts it into `dist`, where development builds look
@@ -64,9 +65,9 @@ This writes `dist\Dimenshare-Setup.exe`:
 powershell -ExecutionPolicy Bypass -File installer\build.ps1
 ```
 
-## If the iPad does not list it
+## If the iPad cannot connect
 
-The button "Name not on the iPad?" in the window explains the usual causes, and shows how
+The button "Cannot connect?" in the window explains the usual causes, and shows how
 the iPad's IP address has to begin. To look closer:
 
 1. **Check what the network sees.** While Dimenshare runs, use a second terminal:
@@ -76,10 +77,11 @@ the iPad's IP address has to begin. To look closer:
    ```
 
    If this finds Dimenshare but the iPad does not, the cause is one of the next two.
-2. **Firewall.** The iPad's queries must reach UDP 5353 and TCP 7000. Windows ties
-   its rules to the exact path of the `.exe`, so debug and release builds are asked
-   about separately, and pressing Cancel creates a *block* rule. Look for
-   `dimenshare.exe` under "Allow an app through Windows Firewall".
+2. **Firewall.** The iPad may list the name and still say "Unable to connect", because the PC
+   can announce itself without letting anybody in. Dimenshare looks at the rules of Windows
+   Firewall when it starts, and offers to correct them ([`crates/firewall`](crates/firewall/src/lib.rs)).
+   It cannot do that for the firewall of an antivirus program: allow `dimenshare.exe` there,
+   as a whole program, because pictures and sound use ports that change every time.
 3. **Network.** Both devices must be on the same subnet. Guest Wi-Fi and "AP" or
    "client" isolation block discovery. A PC on Ethernet is fine if the router
    forwards multicast between cable and Wi-Fi, which most home routers do.
@@ -94,6 +96,7 @@ crates/
   rtsp_server/  control connection, session state, streams of pictures and sound
   crypto/       identity, pairing, FairPlay, stream keys
   decoder/      H.264 decoding on the graphics card
+  firewall/     looks whether Windows Firewall lets devices in, and opens it
   audio/        AAC-ELD decoding, playing in step with the picture
   ui/           window, home screen, buttons over the picture, drawing
 installer/      NSIS script and the script that builds it

@@ -35,6 +35,8 @@ use winit::window::{
 };
 
 use crate::controls::{self, Control, Controls};
+#[cfg(doc)]
+use crate::home::Problem;
 use crate::home::{self, Button, Frame, Language, Network, Status};
 use crate::renderer::Target;
 
@@ -78,6 +80,8 @@ pub enum WindowEvent {
     Stop,
     /// The window has a new size in pixels.
     Resized((u32, u32)),
+    /// The user has answered [`Problem::Firewall`]: open it, or go on without.
+    Firewall(bool),
     /// The user has chosen a new receiver name.
     Renamed(String),
     /// The user has chosen a language.
@@ -100,6 +104,7 @@ enum Request {
     Status(Status),
     Name(String),
     Network(Option<Network>),
+    Firewall(String),
     Video((u32, u32)),
     Home,
     Close,
@@ -124,6 +129,11 @@ impl Remote {
     /// Changes the address on the home screen.
     pub fn set_network(&self, network: Option<Network>) {
         self.send(Request::Network(network));
+    }
+
+    /// Tells the help screen which firewall there is besides the one in Windows.
+    pub fn set_firewall(&self, name: String) {
+        self.send(Request::Firewall(name));
     }
 
     /// Changes what the home screen says.
@@ -179,6 +189,7 @@ impl Window {
             frame: Frame {
                 name: self.options.name,
                 network: None,
+                firewall: None,
                 status: Status::Starting,
                 language: self.options.language,
                 editing: None,
@@ -303,6 +314,10 @@ impl<F: FnMut(WindowEvent)> ApplicationHandler<Request> for App<F> {
                 self.frame.network = network;
                 self.redraw();
             }
+            Request::Firewall(name) => {
+                self.frame.firewall = Some(name);
+                self.redraw();
+            }
             Request::Status(status) => {
                 if let Status::Connecting(device) = &status {
                     self.device.clone_from(device);
@@ -311,6 +326,8 @@ impl<F: FnMut(WindowEvent)> ApplicationHandler<Request> for App<F> {
                     self.stop_typing();
                 }
                 self.frame.status = status;
+                // Another button may be under the cursor now.
+                self.frame.hover = self.button();
                 self.redraw();
             }
             Request::Video(size) => self.show_video(size),
@@ -708,6 +725,9 @@ impl<F: FnMut(WindowEvent)> App<F> {
             Button::Rename => self.start_typing(),
             Button::Save => self.finish_typing(true),
             Button::Cancel => self.finish_typing(false),
+            Button::Allow | Button::Skip => {
+                (self.on_event)(WindowEvent::Firewall(button == Button::Allow));
+            }
             Button::Help | Button::Back => {
                 self.frame.help = button == Button::Help;
                 // For the keyboard, the button that leads back is the next one to press.
