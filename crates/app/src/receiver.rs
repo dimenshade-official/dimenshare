@@ -1,5 +1,7 @@
 //! The network side: makes the receiver visible and answers devices.
 
+use std::collections::HashSet;
+use std::convert::Infallible;
 use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -16,6 +18,9 @@ use tokio::sync::{Notify, watch};
 
 /// How long to wait for the first announcement before telling the user.
 const ANNOUNCE_TIMEOUT: Duration = Duration::from_secs(5);
+/// How often to announce the receiver again. Somebody who opens the iPad's list waits at
+/// most this long if the network does not pass on the iPad's questions.
+const ANNOUNCE_AGAIN: Duration = Duration::from_secs(15);
 /// Pause before trying again after a problem.
 const RETRY: Duration = Duration::from_secs(2);
 
@@ -108,6 +113,7 @@ async fn serve(
         () = report_events(&advertiser, remote) => {
             Err(Problem::Network("the mDNS responder stopped".into()))
         }
+        never = keep_announcing(&advertiser) => match never {},
     };
     // By now the port and all connections are closed.
     if let Err(error) = advertiser.stop().await {
@@ -132,14 +138,28 @@ fn profile(info: &ReceiverInfo) -> Profile {
     }
 }
 
+/// Announces the receiver again and again.
+async fn keep_announcing(advertiser: &Advertiser) -> Infallible {
+    loop {
+        tokio::time::sleep(ANNOUNCE_AGAIN).await;
+        if let Err(error) = advertiser.announce() {
+            tracing::warn!(%error, "could not announce the receiver again");
+        }
+    }
+}
+
 /// Passes on what the responder does. Returns only if the responder dies.
 async fn report_events(advertiser: &Advertiser, remote: &Remote) {
     let mut visible = false;
+    // Announcements repeat all the time; the log needs each of them only once.
+    let mut announced = HashSet::new();
     let mut patient = false;
     while let Some(event) = next_event(advertiser, remote, &mut patient).await {
         match event {
             Event::Announced { service, interface } => {
-                tracing::info!(%service, %interface, "visible to AirPlay devices");
+                if announced.insert((service.clone(), interface.clone())) {
+                    tracing::info!(%service, %interface, "visible to AirPlay devices");
+                }
                 if !visible {
                     visible = true;
                     patient = true;

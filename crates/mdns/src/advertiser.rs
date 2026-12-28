@@ -15,6 +15,13 @@ use crate::{
 /// device ID and an `@` in front of the display name.
 pub const MAX_NAME_BYTES: usize = 63 - 13;
 
+/// How long, in seconds, devices may remember the address and the port: as long as the name.
+///
+/// The usual value is 2 minutes. After that a device has to ask again, and some Wi-Fi
+/// networks do not pass its question on to the PC. The iPad then still lists the name, but
+/// says "Unable to connect". A new address replaces the old one as soon as it is announced.
+const ADDRESS_TTL: u32 = 75 * 60;
+
 /// Why advertising failed.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -68,6 +75,7 @@ pub enum Event {
 pub struct Advertiser {
     daemon: ServiceDaemon,
     events: Receiver<DaemonEvent>,
+    services: [ServiceInfo; 2],
     service_names: Vec<String>,
 }
 
@@ -98,7 +106,7 @@ impl Advertiser {
         select_interfaces(&daemon, interfaces)?;
 
         let mut service_names = Vec::with_capacity(services.len());
-        for service in services {
+        for service in services.clone() {
             service_names.push(service.get_fullname().to_owned());
             daemon.register(service)?;
         }
@@ -106,6 +114,7 @@ impl Advertiser {
         Ok(Self {
             daemon,
             events,
+            services,
             service_names,
         })
     }
@@ -115,6 +124,17 @@ impl Advertiser {
         &self.service_names
     }
 
+    /// Tells the network about the receiver once more, without being asked.
+    ///
+    /// Call this regularly: on some Wi-Fi networks the questions of an iPad never reach the
+    /// PC, so what it hears this way is all it knows. Emits [`Event::Announced`] again.
+    pub fn announce(&self) -> Result<(), Error> {
+        for service in &self.services {
+            self.daemon.register(service.clone())?;
+        }
+        Ok(())
+    }
+
     /// Waits for the next event. Returns `None` if the responder has died.
     ///
     /// Dropping the returned future loses no events, so this is safe to use in
@@ -122,6 +142,8 @@ impl Advertiser {
     pub async fn next_event(&self) -> Option<Event> {
         loop {
             let event = match self.events.recv_async().await.ok()? {
+                // Lists addresses, not an adapter. One event for each adapter follows.
+                DaemonEvent::Announce(_, place) if place.starts_with('[') => continue,
                 DaemonEvent::Announce(service, place) => Event::Announced {
                     service,
                     // The responder reports "<host name>:<adapter>".
@@ -172,7 +194,7 @@ fn service(
 
     // No fixed address: the responder fills in each adapter's own address and
     // follows changes, such as a new DHCP lease or a different Wi-Fi network.
-    let service = ServiceInfo::new(
+    let mut service = ServiceInfo::new(
         service_type,
         instance_name,
         &host_name,
@@ -181,6 +203,7 @@ fn service(
         txt.as_slice(),
     )?
     .enable_addr_auto();
+    service.set_host_ttl(ADDRESS_TTL)?;
     Ok(service)
 }
 
@@ -245,5 +268,6 @@ mod tests {
         assert_eq!(service.get_fullname(), "X@Dimenshare._raop._tcp.local.");
         assert_eq!(service.get_hostname(), "dimenshare-02005E0ABCFF.local.");
         assert_eq!(service.get_port(), 7000);
+        assert_eq!(service.get_host_ttl(), service.get_other_ttl());
     }
 }

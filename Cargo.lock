@@ -572,7 +572,7 @@ dependencies = [
 
 [[package]]
 name = "dimenshare"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "anyhow",
  "clap",
@@ -596,7 +596,7 @@ dependencies = [
 
 [[package]]
 name = "dimenshare-audio"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "cpal",
  "thiserror 2.0.24",
@@ -606,7 +606,7 @@ dependencies = [
 
 [[package]]
 name = "dimenshare-crypto"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "aes",
  "cbc",
@@ -626,7 +626,7 @@ dependencies = [
 
 [[package]]
 name = "dimenshare-decoder"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "sha2",
  "thiserror 2.0.24",
@@ -635,14 +635,14 @@ dependencies = [
 
 [[package]]
 name = "dimenshare-firewall"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "windows 0.101.0",
 ]
 
 [[package]]
 name = "dimenshare-mdns"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "bitflags 2.13.2",
  "if-addrs",
@@ -655,7 +655,7 @@ dependencies = [
 
 [[package]]
 name = "dimenshare-rtsp-server"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "aes",
  "cbc",
@@ -673,7 +673,7 @@ dependencies = [
 
 [[package]]
 name = "dimenshare-ui"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "dimenshare-decoder",
  "thiserror 2.0.24",
